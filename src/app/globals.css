@@ -1,0 +1,228 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f6f7f4;
+  --bg-surface: #ffffff;
+  --bg-muted: #eff1ec;
+  --border-subtle: #e3e6de;
+  --border-strong: #cdd3c7;
+  --text-primary: #17201c;
+  --text-secondary: #536058;
+  --text-muted: #76827a;
+  --brand: #0f6a4f;
+  --brand-hover: #0b533e;
+  --brand-soft: #e9f4ef;
+  --brand-text: #0c5540;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warning: #9a5b06;
+  --warning-soft: #fdf3e3;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+}
+
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --color-surface: var(--bg-surface);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --font-sans: var(--font-plus-jakarta), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-plus-jakarta), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .surface-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: var(--brand);
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.58rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    transition: background-color 140ms ease, transform 100ms ease, box-shadow 140ms ease;
+    cursor: pointer;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--brand-hover);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.56rem 0.95rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    cursor: pointer;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-muted);
+    border-color: var(--border-strong);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background-color: var(--danger);
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.56rem 0.95rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    transition: opacity 140ms ease;
+    cursor: pointer;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  .btn-whatsapp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: #16a34a;
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.56rem 0.95rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    transition: background-color 140ms ease;
+    cursor: pointer;
+  }
+
+  .btn-whatsapp:hover:not(:disabled) {
+    background-color: #15803d;
+  }
+
+  .field-input {
+    width: 100%;
+    background-color: #ffffff;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 0.58rem 0.78rem;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .field-input:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px rgba(15, 106, 79, 0.12);
+  }
+
+  .field-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .field-label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.35rem;
+  }
+}
+
+/* Smooth subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cdd3c7;
+  border-radius: 9999px;
+}
+
+/* Safe area bottom padding for iPhone PWA */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-invoice-area,
+  .print-invoice-area * {
+    visibility: visible;
+  }
+  .print-invoice-area {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 20px;
+    background: white;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
