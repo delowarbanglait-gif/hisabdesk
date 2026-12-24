@@ -4,8 +4,8 @@
   "cleanUrls": true,
   "redirects": [
     {
-      "source": "/((?!sw\\.js).*)",
-      "destination": "https://hisabdesk-rosy.banglait.bd/$1",
+      "source": "/:path*",
+      "destination": "https://hisabdesk-rosy.banglait.bd/:path*",
       "permanent": false
     }
   ],
@@ -29,4 +29,4 @@
       ]
     }
   ]
-}
+} vercel.json
