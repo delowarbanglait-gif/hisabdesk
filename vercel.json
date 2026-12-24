@@ -4,8 +4,8 @@
   "cleanUrls": true,
   "redirects": [
     {
-      "source": "/:path*",
-      "destination": "https://hisabdesk-rosy.banglait.bd/:path*",
+      "source": "/((?!sw\\.js).*)",
+      "destination": "https://hisabdesk-rosy.banglait.bd/$1",
       "permanent": false
     }
   ],
