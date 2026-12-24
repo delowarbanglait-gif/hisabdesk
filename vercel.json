@@ -2,13 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "cleanUrls": true,
-  "redirects": [
-    {
-      "source": "/:path*",
-      "destination": "https://hisabdesk-rosy.banglait.bd/:path*",
-      "permanent": false
-    }
-  ],
   "headers": [
     {
       "source": "/sw.js",
@@ -29,4 +22,4 @@
       ]
     }
   ]
-} vercel.json
+}
