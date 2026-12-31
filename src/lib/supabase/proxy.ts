@@ -36,7 +36,9 @@ export async function updateSession(request: NextRequest) {
   const isPublicPage =
     pathname.startsWith("/login") ||
     pathname.startsWith("/auth") ||
-    pathname.startsWith("/privacy");
+    pathname.startsWith("/privacy") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password");
 
   if (!user && !isPublicPage) {
     const url = request.nextUrl.clone();

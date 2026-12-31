@@ -41,7 +41,7 @@ import {
 import { fetchAppSettings } from "@/lib/data/admin-store";
 import { applyThemeToDocument, DEFAULT_APP_SETTINGS } from "@/lib/theme";
 import { createClient } from "@/lib/supabase/client";
-import { isSuperAdminEmail, isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSuperAdminUser, isSupabaseConfigured } from "@/lib/supabase/config";
 
 interface ToastItem {
   id: number;
@@ -132,8 +132,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [appSettings, setAppSettingsState] = useState<AppThemeSettings>(DEFAULT_APP_SETTINGS);
+  const [authEmail, setAuthEmail] = useState<string>("");
+  const [authRole, setAuthRole] = useState<string | null>(null);
 
-  const isSuperAdmin = isSuperAdminEmail(profile.auth_email ?? profile.email);
+  const isSuperAdmin = isSuperAdminUser(
+    authEmail || profile.auth_email || (mode === "preview" ? profile.email : ""),
+    authRole
+  );
 
   const setAppSettings = useCallback((settings: AppThemeSettings) => {
     setAppSettingsState(settings);
@@ -171,6 +176,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     setError(null);
     try {
+      if (isSupabaseConfigured()) {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        setAuthEmail(user?.email ?? "");
+        setAuthRole(
+          typeof user?.app_metadata?.role === "string"
+            ? user.app_metadata.role
+            : null
+        );
+      }
       const data = await loadAllData();
       setProfile(data.profile);
       setProducts(data.products);
@@ -206,7 +223,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined" &&
       (window.location.pathname.startsWith("/login") ||
         window.location.pathname.startsWith("/auth") ||
-        window.location.pathname.startsWith("/privacy"));
+        window.location.pathname.startsWith("/privacy") ||
+        window.location.pathname.startsWith("/forgot-password") ||
+        window.location.pathname.startsWith("/reset-password"));
 
     if (!isLoginPath) {
       queueMicrotask(() => {
@@ -215,6 +234,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       queueMicrotask(() => setLoading(false));
     }
+
+    if (!isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const user = session?.user ?? null;
+      setAuthEmail(user?.email ?? "");
+      setAuthRole(
+        typeof user?.app_metadata?.role === "string"
+          ? user.app_metadata.role
+          : null
+      );
+
+      if (event === "SIGNED_IN") {
+        setLoading(true);
+        window.setTimeout(() => {
+          void refresh();
+        }, 0);
+      } else if (event === "SIGNED_OUT") {
+        setProfile(DEFAULT_PROFILE);
+        setProducts([]);
+        setSales([]);
+        setExpenses([]);
+        setOrders([]);
+        setError(null);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [refresh]);
 
   const saveProfile = useCallback(
@@ -442,6 +494,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       await supabase.auth.signOut();
     }
+    setAuthEmail("");
+    setAuthRole(null);
+    setProfile(DEFAULT_PROFILE);
+    setProducts([]);
+    setSales([]);
+    setExpenses([]);
+    setOrders([]);
     router.replace("/login");
     router.refresh();
   }, [router]);

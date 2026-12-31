@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, ArrowRight, CheckCircle2, Info, Languages } from "lucide-react";
@@ -24,6 +24,31 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reset") === "success") {
+      queueMicrotask(() => {
+        setMessage(
+          t(
+            lang,
+            "Your password has been updated. Please sign in with your new password.",
+            "আপনার পাসওয়ার্ড আপডেট হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।"
+          )
+        );
+      });
+    } else if (params.get("error") === "auth_callback_failed") {
+      queueMicrotask(() => {
+        setErrorMsg(
+          t(
+            lang,
+            "The verification link is invalid or has expired. Please try again.",
+            "যাচাই লিংকটি অবৈধ বা মেয়াদোত্তীর্ণ। অনুগ্রহ করে আবার চেষ্টা করুন।"
+          )
+        );
+      });
+    }
+  }, [lang]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -243,10 +268,21 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="field-label" htmlFor="auth-password">
-                {t(lang, "Password", "পাসওয়ার্ড")} *
-              </label>
-              <div className="relative">
+              <div className="flex items-center justify-between gap-2">
+                <label className="field-label !mb-0" htmlFor="auth-password">
+                  {t(lang, "Password", "পাসওয়ার্ড")} *
+                </label>
+                {authMode === "signin" && (
+                  <Link
+                    href="/forgot-password"
+                    id="link-forgot-password"
+                    className="text-xs font-semibold text-[var(--brand)] hover:underline"
+                  >
+                    {t(lang, "Forgot Password?", "পাসওয়ার্ড ভুলে গেছেন?")}
+                  </Link>
+                )}
+              </div>
+              <div className="relative mt-1">
                 <Lock className="w-4 h-4 text-[#76827a] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-password"

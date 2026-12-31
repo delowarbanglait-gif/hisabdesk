@@ -20,6 +20,7 @@ import {
   PanelLeftOpen,
   Upload,
   Trash2,
+  UserCog,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { NAV_LABELS, t } from "@/lib/i18n";
@@ -336,6 +337,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           )}
 
+          <Link
+            href="/account"
+            id="nav-account-sidebar"
+            title={sidebarCollapsed ? t(lang, "Account & Security", "অ্যাকাউন্ট ও নিরাপত্তা") : undefined}
+            aria-label={t(lang, "Account & Security", "অ্যাকাউন্ট ও নিরাপত্তা")}
+            className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold transition-colors ${
+              sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+            } ${
+              isActive("/account")
+                ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                : "text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c]"
+            }`}
+          >
+            <UserCog className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && (
+              <span className="truncate">{t(lang, "Account & Security", "অ্যাকাউন্ট ও নিরাপত্তা")}</span>
+            )}
+          </Link>
+
           <button
             type="button"
             onClick={openProfileModal}
@@ -422,6 +442,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Download className="w-4 h-4" />
             </button>
+            {(isSuperAdmin || mode === "preview") && (
+              <Link
+                href="/super-admin"
+                id="nav-super-admin-mobile"
+                aria-label={t(lang, "Super Admin", "সুপার অ্যাডমিন")}
+                className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#e3e6de] ${
+                  isActive("/super-admin")
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                    : "bg-white text-[#536058]"
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+              </Link>
+            )}
+            <Link
+              href="/account"
+              id="nav-account-mobile"
+              aria-label={t(lang, "Account & Security", "অ্যাকাউন্ট ও নিরাপত্তা")}
+              className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#e3e6de] ${
+                isActive("/account")
+                  ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                  : "bg-white text-[#536058]"
+              }`}
+            >
+              <UserCog className="w-4 h-4" />
+            </Link>
             <button
               type="button"
               onClick={openProfileModal}

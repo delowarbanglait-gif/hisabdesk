@@ -82,8 +82,14 @@ create policy "shop_logos_owner_delete"
 -- ----------------------------------------------------------------------------
 -- 3. ENSURE DEFAULT APP FONT IS ANEK BANGLA (Non-destructive)
 -- ----------------------------------------------------------------------------
-alter table public.app_settings
-  alter column font_family set default 'Anek Bangla';
+do $$
+begin
+  if to_regclass('public.app_settings') is not null then
+    alter table public.app_settings
+      alter column font_family set default 'Anek Bangla';
+  end if;
+end;
+$$;
 
 -- ----------------------------------------------------------------------------
 -- 4. VERIFY RLS REMAINS ENABLED ON ALL TABLES
@@ -95,5 +101,19 @@ alter table public.sale_items enable row level security;
 alter table public.expenses enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
-alter table public.app_settings enable row level security;
-alter table public.activity_logs enable row level security;
+
+do $$
+begin
+  if to_regclass('public.app_settings') is not null then
+    alter table public.app_settings enable row level security;
+  end if;
+  if to_regclass('public.activity_logs') is not null then
+    alter table public.activity_logs enable row level security;
+  end if;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 5. REFRESH POSTGREST SCHEMA CACHE
+-- ----------------------------------------------------------------------------
+notify pgrst, 'reload schema';
