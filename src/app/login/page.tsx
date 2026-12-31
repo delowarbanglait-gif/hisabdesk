@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useApp } from "@/components/providers/app-provider";
 import { DeveloperFooter } from "@/components/layout/developer-footer";
+import { recordLoginActivity } from "@/lib/data/admin-store";
 import { t } from "@/lib/i18n";
 
 export default function LoginPage() {
@@ -56,6 +57,7 @@ export default function LoginPage() {
           password,
         });
         if (error) throw error;
+        await recordLoginActivity();
         router.push("/");
         router.refresh();
       } else {

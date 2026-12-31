@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertCircle, X } from "lucide-react";
 import type {
   AppDataMode,
+  AppThemeSettings,
   BusinessProfile,
   Expense,
   ExpenseInput,
@@ -37,8 +38,10 @@ import {
   updateProduct,
   updateSalePayment,
 } from "@/lib/data/store";
+import { fetchAppSettings } from "@/lib/data/admin-store";
+import { applyThemeToDocument, DEFAULT_APP_SETTINGS } from "@/lib/theme";
 import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSuperAdminEmail, isSupabaseConfigured } from "@/lib/supabase/config";
 
 interface ToastItem {
   id: number;
@@ -48,6 +51,9 @@ interface ToastItem {
 
 interface AppContextValue {
   mode: AppDataMode;
+  isSuperAdmin: boolean;
+  appSettings: AppThemeSettings;
+  setAppSettings: (settings: AppThemeSettings) => void;
   lang: Language;
   setLang: (lang: Language) => void;
   toggleLang: () => void;
@@ -60,7 +66,21 @@ interface AppContextValue {
   orders: Order[];
   refresh: () => Promise<void>;
   notify: (type: "success" | "error", message: string) => void;
-  saveProfile: (updates: Partial<Pick<BusinessProfile, "business_name" | "owner_name" | "phone" | "address">>) => Promise<void>;
+  saveProfile: (
+    updates: Partial<
+      Pick<
+        BusinessProfile,
+        | "business_name"
+        | "owner_name"
+        | "phone"
+        | "address"
+        | "email"
+        | "logo_url"
+        | "footer_note"
+        | "default_paper_size"
+      >
+    >
+  ) => Promise<void>;
   addProduct: (input: ProductInput) => Promise<Product>;
   editProduct: (id: string, input: ProductInput) => Promise<Product>;
   adjustStock: (id: string, delta: number) => Promise<void>;
@@ -106,6 +126,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [appSettings, setAppSettingsState] = useState<AppThemeSettings>(DEFAULT_APP_SETTINGS);
+
+  const isSuperAdmin = isSuperAdminEmail(profile.email);
+
+  const setAppSettings = useCallback((settings: AppThemeSettings) => {
+    setAppSettingsState(settings);
+    applyThemeToDocument(settings);
+  }, []);
 
   const notify = useCallback((type: "success" | "error", message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -162,11 +190,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       queueMicrotask(() => setLangState(saved));
     }
 
+    // Load global Super Admin theme/font settings (works for login & authenticated routes)
+    void fetchAppSettings().then((settings) => {
+      setAppSettingsState(settings);
+      applyThemeToDocument(settings);
+    });
+
     // Only auto-load data on mount if preview mode or if user is on an authenticated app route
     const isLoginPath =
       typeof window !== "undefined" &&
       (window.location.pathname.startsWith("/login") ||
-        window.location.pathname.startsWith("/auth"));
+        window.location.pathname.startsWith("/auth") ||
+        window.location.pathname.startsWith("/privacy"));
 
     if (!isLoginPath) {
       queueMicrotask(() => {
@@ -179,11 +214,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveProfile = useCallback(
     async (
-      updates: Partial<Pick<BusinessProfile, "business_name" | "owner_name" | "phone" | "address">>
+      updates: Partial<
+        Pick<
+          BusinessProfile,
+          | "business_name"
+          | "owner_name"
+          | "phone"
+          | "address"
+          | "email"
+          | "logo_url"
+          | "footer_note"
+          | "default_paper_size"
+        >
+      >
     ) => {
       const updated = await updateBusinessProfile(updates);
       setProfile(updated);
-      notify("success", lang === "bn" ? "ব্যবসার তথ্য আপডেট হয়েছে" : "Business details updated");
+      notify("success", lang === "bn" ? "দোকানের তথ্য আপডেট হয়েছে" : "Shop settings updated");
     },
     [lang, notify]
   );
@@ -404,6 +451,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider
       value={{
         mode,
+        isSuperAdmin,
+        appSettings,
+        setAppSettings,
         lang,
         setLang,
         toggleLang,

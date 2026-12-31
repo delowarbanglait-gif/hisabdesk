@@ -15,6 +15,7 @@ import {
   LogOut,
   Building2,
   RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { NAV_LABELS, t } from "@/lib/i18n";
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     lang,
     toggleLang,
     mode,
+    isSuperAdmin,
     profile,
     saveProfile,
     signOut,
@@ -185,6 +187,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : t(lang, "Add to Home Screen", "হোম স্ক্রিনে রাখুন")}
             </span>
           </button>
+
+          {(isSuperAdmin || mode === "preview") && (
+            <Link
+              href="/super-admin"
+              id="nav-super-admin"
+              className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                isActive("/super-admin")
+                  ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                  : "text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c]"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span className="truncate">{t(lang, "Super Admin", "সুপার অ্যাডমিন")}</span>
+            </Link>
+          )}
 
           <button
             type="button"

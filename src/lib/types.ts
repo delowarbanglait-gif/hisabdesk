@@ -37,6 +37,57 @@ export interface BusinessProfile {
   currency: string;
   language: Language;
   email?: string;
+  logo_url?: string;
+  footer_note?: string;
+  default_paper_size?: PaperSize;
+}
+
+export type PaperSize = "a6" | "a4" | "80mm";
+
+export interface CustomFontEntry {
+  name: string;
+  url: string;
+  uploaded_at: string;
+}
+
+export interface AppThemeSettings {
+  theme_color: string;
+  font_family: string;
+  font_url: string;
+  available_fonts: CustomFontEntry[];
+  updated_at?: string;
+}
+
+export type ActivityAction = "login" | "create" | "update" | "delete";
+
+export interface ActivityLog {
+  id: string;
+  user_id: string | null;
+  actor_email: string;
+  action: ActivityAction;
+  table_name: string;
+  record_id: string;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  signup_date: string;
+  last_login: string | null;
+  business_name: string;
+  owner_name: string;
+  phone: string;
+  address: string;
+}
+
+export interface AdminUserRecords {
+  products: Product[];
+  sales: Sale[];
+  expenses: Expense[];
+  orders: Order[];
 }
 
 export interface Product {
