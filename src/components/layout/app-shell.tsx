@@ -19,6 +19,7 @@ import {
 import { useApp } from "@/components/providers/app-provider";
 import { NAV_LABELS, t } from "@/lib/i18n";
 import { Modal } from "@/components/ui/modal";
+import { DeveloperFooter } from "@/components/layout/developer-footer";
 import { getFirstZodError, profileSchema } from "@/lib/validation";
 
 const NAV_ITEMS = [
@@ -280,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 pb-24 md:pb-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6">
           {error && (
             <div className="mb-4 rounded-xl border border-[#f5c2bd] bg-[#fdecea] px-4 py-3 text-sm text-[#b42318] flex items-center justify-between gap-3">
               <span>{error}</span>
@@ -308,6 +309,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             children
           )}
         </main>
+
+        <DeveloperFooter />
       </div>
 
       {/* Mobile Bottom Navigation (Strictly 6 Modules) */}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -71,11 +71,22 @@ export function SalesView() {
   }, [sales]);
 
   const totals = useMemo(() => {
-    const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unit_price, 0);
-    const costTotal = items.reduce((sum, i) => sum + i.quantity * i.cost_price, 0);
-    const grandTotal = Math.max(0, subtotal - discount + deliveryCharge);
-    const profit = subtotal - discount - costTotal;
-    const paid = paidAmount === "" ? grandTotal : Math.min(grandTotal, Math.max(0, Number(paidAmount)));
+    const safeDiscount = Math.max(0, Number(discount) || 0);
+    const safeDelivery = Math.max(0, Number(deliveryCharge) || 0);
+    const subtotal = items.reduce(
+      (sum, i) => sum + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0),
+      0
+    );
+    const costTotal = items.reduce(
+      (sum, i) => sum + (Number(i.quantity) || 0) * (Number(i.cost_price) || 0),
+      0
+    );
+    const grandTotal = Math.max(0, subtotal - safeDiscount + safeDelivery);
+    const profit = subtotal - safeDiscount - costTotal;
+    const paid =
+      paidAmount === ""
+        ? grandTotal
+        : Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
     const due = Math.max(0, grandTotal - paid);
     return { subtotal, costTotal, grandTotal, profit, paid, due };
   }, [items, discount, deliveryCharge, paidAmount]);
@@ -93,6 +104,16 @@ export function SalesView() {
     setSelectedProdId(products[0]?.id ?? "");
     setCreateOpen(true);
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      queueMicrotask(() => {
+        setSelectedProdId((prev) => prev || products[0]?.id || "");
+        setCreateOpen(true);
+      });
+    }
+  }, [products]);
 
   const addSelectedProduct = () => {
     const prod = products.find((p) => p.id === selectedProdId);

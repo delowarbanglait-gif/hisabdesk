@@ -22,17 +22,18 @@ import {
   formatDateDayMonth,
   formatNumber,
   formatTaka,
+  monthStartISO,
   todayISO,
 } from "@/lib/format";
 import { EXPENSE_CATEGORY_LABELS, PAYMENT_METHOD_LABELS, t } from "@/lib/i18n";
 import type { ExpenseCategory, PaymentMethod } from "@/lib/types";
 
-type Preset = "today" | "7d" | "30d" | "all";
+type Preset = "today" | "7d" | "month" | "30d" | "all";
 const PIE_COLORS = ["#0f6a4f", "#d97706", "#1d4ed8", "#b42318", "#0d9488", "#64748b", "#ca8a04", "#475569"];
 
 export function ReportsView() {
   const { lang, products, sales, expenses } = useApp();
-  const [preset, setPreset] = useState<Preset>("30d");
+  const [preset, setPreset] = useState<Preset>("month");
 
   const { filteredSales, filteredExpenses } = useMemo(() => {
     const today = todayISO();
@@ -41,9 +42,11 @@ export function ReportsView() {
         ? today
         : preset === "7d"
           ? daysAgoISO(6)
-          : preset === "30d"
-            ? daysAgoISO(29)
-            : "0000-01-01";
+          : preset === "month"
+            ? monthStartISO()
+            : preset === "30d"
+              ? daysAgoISO(29)
+              : "0000-01-01";
 
     return {
       filteredSales: sales.filter((s) => s.sale_date >= minDate),
@@ -183,7 +186,7 @@ export function ReportsView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#17201c]">
-            {t(lang, "Reports & Profit", "রিপোর্ট ও লাভ-ক্ষতি")}
+            {t(lang, "Monthly Profit & Loss", "মাসিক লাভ-ক্ষতি ও রিপোর্ট")}
           </h1>
           <p className="text-xs sm:text-sm text-[#536058] mt-0.5">
             {t(
@@ -211,6 +214,7 @@ export function ReportsView() {
           [
             { id: "today", en: "Today", bn: "আজ" },
             { id: "7d", en: "Last 7 Days", bn: "গত ৭ দিন" },
+            { id: "month", en: "This Month", bn: "চলতি মাস" },
             { id: "30d", en: "Last 30 Days", bn: "গত ৩০ দিন" },
             { id: "all", en: "All Time", bn: "সব সময়" },
           ] as const

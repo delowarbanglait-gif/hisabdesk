@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Wallet, Pencil, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { Modal } from "@/components/ui/modal";
@@ -37,6 +37,13 @@ export function ExpensesView() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      queueMicrotask(() => setModalOpen(true));
+    }
+  }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -134,7 +141,7 @@ export function ExpensesView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#17201c]">
-            {t(lang, "Expenses", "খরচের হিসাব")}
+            {t(lang, "Daily Expenses", "দৈনিক খরচ")}
           </h1>
           <p className="text-xs sm:text-sm text-[#536058] mt-0.5">
             {t(

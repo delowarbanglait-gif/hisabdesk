@@ -4,12 +4,12 @@ Lightweight, mobile-first business management and invoicing app built with **Nex
 
 ## Strictly 6 Modules
 
-1. **Dashboard** — Today's sales, revenue, expenses, net profit, low-stock & active order alerts, 7/30-day trend chart, and quick actions.
-2. **Products** — Full CRUD, SKU/category/stock filters, purchase cost vs selling price margin preview, low-stock threshold alerts, and inline stock `+/-` controls.
-3. **Sales** — Multi-item invoice creation, real-time total/due/profit calculations, automatic stock deduction & restore on delete, payment method tracking (`Cash`, `bKash`, `Nagad`, `Rocket`, `Bank`, `Card`), and **one-click WhatsApp invoice sharing** (English & বাংলা) + printable receipt.
-4. **Expenses** — Full CRUD, category & payment tracking, daily/total expense KPIs, and top spending category summary.
-5. **Orders** — Customer delivery order CRUD, COD/advance tracking, status workflow (`Pending → Confirmed → Processing → Shipped → Delivered / Cancelled`), **one-click Convert to Sale**, and WhatsApp order confirmation sharing.
-6. **Reports** — Date range presets (`Today`, `7 Days`, `30 Days`, `All Time`), Profit & Loss statement, daily Revenue vs Net Profit chart, expense category pie chart, payment collections, stock valuation, top selling products, and **UTF-8 BOM CSV exports** (Bangla-safe in Excel).
+1. **Dashboard** — Sales, Expenses & Profit overview with low-stock/order alerts, 7/30-day trend chart, and quick actions.
+2. **Products** — Products & Stock management with full CRUD, SKU/category/stock filters, margin preview, low-stock alerts, and inline stock `+/-` controls.
+3. **Sales** — Sales & Invoice creation with multi-item cart, real-time profit & due calculations, automatic stock deduction/restore, payment methods (`Cash`, `bKash`, `Nagad`, `Rocket`, `Bank`, `Card`), printable receipt, and **one-click WhatsApp invoice sharing** (English & বাংলা).
+4. **Expenses** — Daily Expenses with full CRUD, category/payment tracking, daily/total KPIs, and top spending category summary.
+5. **Orders** — Custom Gift Orders with delivery notes, COD/advance tracking, status workflow (`Pending → Confirmed → Processing → Shipped → Delivered / Cancelled`), **one-click Convert to Sale**, and WhatsApp order confirmation sharing.
+6. **Reports** — Monthly Profit & Loss statement with `Today`, `Last 7 Days`, `This Month`, `Last 30 Days`, and `All Time` presets, charts, payment collections, stock valuation, top selling products, and **UTF-8 BOM CSV exports** (Bangla-safe in Excel).
 
 ## One-Time Supabase + Vercel Deployment
 
@@ -22,8 +22,8 @@ Lightweight, mobile-first business management and invoicing app built with **Nex
 3. Copy **Project URL** and **anon public key** from **Project Settings → API**.
 
 ### 2. Deploy to Vercel
-1. Import this repository into [vercel.com](https://vercel.com).
-2. Add these Environment Variables:
+1. Import this GitHub repository into [vercel.com](https://vercel.com).
+2. Add these Environment Variables (see `.env.example`):
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
@@ -46,4 +46,8 @@ npm run dev
 - **iPhone / iPad (Safari):** Share icon → *Add to Home Screen*
 - **Desktop (Chrome / Edge):** Address bar Install icon
 
-Includes a Web App Manifest (`/manifest.webmanifest`), real 192px / 512px / maskable / apple-touch icons, and a service worker (`/sw.js`) with offline fallback (`/offline.html`).
+Includes a Web App Manifest (`/manifest.webmanifest`), PNG icons (`192×192`, `512×512`, maskable, `apple-touch-icon`), and a service worker (`/sw.js`) with offline fallback (`/offline.html`).
+
+---
+
+Designed & Developed by **[Bangla IT](https://banglait.bd)** · Phone: [01711061202](tel:+8801711061202) · [WhatsApp](https://wa.me/8801711061202)

@@ -7,6 +7,7 @@ import { Lock, Mail, ArrowRight, CheckCircle2, Info, Languages } from "lucide-re
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useApp } from "@/components/providers/app-provider";
+import { DeveloperFooter } from "@/components/layout/developer-footer";
 import { t } from "@/lib/i18n";
 
 export default function LoginPage() {
@@ -281,6 +282,8 @@ export default function LoginPage() {
             "Supabase অথেনটিকেশন ও Row Level Security দ্বারা সুরক্ষিত।"
           )}
         </p>
+
+        <DeveloperFooter compact />
       </div>
     </div>
   );

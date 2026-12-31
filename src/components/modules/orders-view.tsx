@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -71,6 +71,16 @@ export function OrdersView() {
   const [items, setItems] = useState<LineItemInput[]>([]);
   const [selectedProdId, setSelectedProdId] = useState("");
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      queueMicrotask(() => {
+        setSelectedProdId((prev) => prev || products[0]?.id || "");
+        setModalOpen(true);
+      });
+    }
+  }, [products]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
@@ -97,9 +107,15 @@ export function OrdersView() {
   }, [orders]);
 
   const totals = useMemo(() => {
-    const subtotal = items.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const total = Math.max(0, subtotal - discount + deliveryCharge);
-    const due = Math.max(0, total - Math.min(total, advancePaid));
+    const safeDiscount = Math.max(0, Number(discount) || 0);
+    const safeDelivery = Math.max(0, Number(deliveryCharge) || 0);
+    const safeAdvance = Math.max(0, Number(advancePaid) || 0);
+    const subtotal = items.reduce(
+      (s, i) => s + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0),
+      0
+    );
+    const total = Math.max(0, subtotal - safeDiscount + safeDelivery);
+    const due = Math.max(0, total - Math.min(total, safeAdvance));
     return { subtotal, total, due };
   }, [items, discount, deliveryCharge, advancePaid]);
 
@@ -243,13 +259,13 @@ export function OrdersView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#17201c]">
-            {t(lang, "Orders", "অর্ডার ব্যবস্থাপনা")}
+            {t(lang, "Custom Gift Orders", "কাস্টম গিফট অর্ডার")}
           </h1>
           <p className="text-xs sm:text-sm text-[#536058] mt-0.5">
             {t(
               lang,
-              "Manage delivery orders, COD tracking, WhatsApp receipts & one-click conversion to sales.",
-              "ডেলিভারি অর্ডার, COD ট্র্যাকিং, হোয়াটসঅ্যাপ রসিদ ও এক ক্লিকে বিক্রয়ে রূপান্তর।"
+              "Manage custom gift orders, delivery notes, COD tracking & one-click conversion to sales.",
+              "কাস্টম গিফট অর্ডার, ডেলিভারি নোট, COD ট্র্যাকিং ও এক ক্লিকে বিক্রয়ে রূপান্তর।"
             )}
           </p>
         </div>

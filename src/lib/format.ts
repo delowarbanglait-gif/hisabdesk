@@ -69,6 +69,14 @@ export function daysAgoISO(days: number): string {
   return local.toISOString().slice(0, 10);
 }
 
+export function monthStartISO(): string {
+  const d = new Date();
+  const start = new Date(d.getFullYear(), d.getMonth(), 1);
+  const offset = start.getTimezoneOffset();
+  const local = new Date(start.getTime() - offset * 60 * 1000);
+  return local.toISOString().slice(0, 10);
+}
+
 export function formatDateShort(isoDate: string, lang: Language = "en"): string {
   if (!isoDate) return "";
   const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
@@ -215,6 +223,7 @@ export function buildOrderWhatsAppText(
       ? `${isBn ? "অগ্রিম" : "Advance"}: ${formatTaka(order.advance_paid, lang)}`
       : null,
     `*${isBn ? "বাকি / COD" : "Due / COD"}: ${formatTaka(order.due_amount, lang)}*`,
+    order.notes ? `${isBn ? "কাস্টম নোট" : "Note"}: ${order.notes}` : null,
     "",
     isBn
       ? "অর্ডারের জন্য ধন্যবাদ! দ্রুত ডেলিভারি করা হবে।"
