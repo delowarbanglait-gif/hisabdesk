@@ -1,8 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Noto_Sans_Bengali } from "next/font/google";
+import { Anek_Bangla, Plus_Jakarta_Sans, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/components/providers/app-provider";
 import { PwaRegister } from "@/components/pwa/pwa-register";
+
+const anekBangla = Anek_Bangla({
+  subsets: ["bengali", "latin"],
+  variable: "--font-anek-bangla",
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -48,7 +55,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
   themeColor: "#0f6a4f",
 };
@@ -61,7 +67,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${notoBengali.variable} h-full`}
+      className={`${anekBangla.variable} ${plusJakarta.variable} ${notoBengali.variable} h-full`}
       suppressHydrationWarning
     >
       <body className="min-h-full antialiased">

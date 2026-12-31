@@ -9,6 +9,7 @@ import type {
   Order,
   OrderInput,
   OrderStatus,
+  PaperSize,
   PaymentStatus,
   Product,
   ProductInput,
@@ -61,6 +62,22 @@ function computePaymentStatus(total: number, paid: number): PaymentStatus {
   return "unpaid";
 }
 
+function normalizePaperSize(value: unknown): PaperSize {
+  if (value === "a4" || value === "80mm" || value === "a6") return value;
+  return "a6";
+}
+
+async function requireCurrentUser(supabase: ReturnType<typeof createClient>) {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError || !user) {
+    throw new Error("Please sign in to access your workspace.");
+  }
+  return user;
+}
+
 export async function loadAllData(): Promise<{
   profile: BusinessProfile;
   products: Product[];
@@ -69,39 +86,48 @@ export async function loadAllData(): Promise<{
   orders: Order[];
 }> {
   if (getDataMode() === "preview") {
-    return readPreview();
+    const data = readPreview();
+    return {
+      ...data,
+      profile: {
+        ...data.profile,
+        auth_email: data.profile.auth_email ?? data.profile.email,
+        default_paper_size: normalizePaperSize(data.profile.default_paper_size),
+      },
+    };
   }
 
   const supabase = createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const user = await requireCurrentUser(supabase);
 
-  if (authError || !user) {
-    throw new Error("Please sign in to access your workspace.");
-  }
-
+  // Strict per-user isolation: even the super admin only sees their own shop data
+  // on non-admin pages. Other users' data is strictly limited to /super-admin RPCs.
   const [profileRes, productsRes, salesRes, expensesRes, ordersRes] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
       supabase
         .from("products")
         .select("*")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
       supabase
         .from("sales")
         .select("*, items:sale_items(*)")
+        .eq("user_id", user.id)
+        .eq("items.user_id", user.id)
         .order("sale_date", { ascending: false })
         .order("created_at", { ascending: false }),
       supabase
         .from("expenses")
         .select("*")
+        .eq("user_id", user.id)
         .order("expense_date", { ascending: false })
         .order("created_at", { ascending: false }),
       supabase
         .from("orders")
         .select("*, items:order_items(*)")
+        .eq("user_id", user.id)
+        .eq("items.user_id", user.id)
         .order("order_date", { ascending: false })
         .order("created_at", { ascending: false }),
     ]);
@@ -121,7 +147,11 @@ export async function loadAllData(): Promise<{
         address: profileRow.address,
         currency: profileRow.currency ?? "BDT",
         language: (profileRow.language as Language) ?? "en",
-        email: user.email,
+        email: profileRow.email ?? "",
+        auth_email: user.email,
+        logo_url: profileRow.logo_url ?? "",
+        footer_note: profileRow.footer_note ?? "",
+        default_paper_size: normalizePaperSize(profileRow.default_paper_size),
       }
     : {
         id: user.id,
@@ -131,7 +161,11 @@ export async function loadAllData(): Promise<{
         address: "",
         currency: "BDT",
         language: "en",
-        email: user.email,
+        email: "",
+        auth_email: user.email,
+        logo_url: "",
+        footer_note: "",
+        default_paper_size: "a6",
       };
 
   const normalizeNum = (v: unknown) => Number(v ?? 0);
@@ -196,20 +230,39 @@ export async function loadAllData(): Promise<{
 }
 
 export async function updateBusinessProfile(
-  updates: Partial<Pick<BusinessProfile, "business_name" | "owner_name" | "phone" | "address" | "language">>
+  updates: Partial<
+    Pick<
+      BusinessProfile,
+      | "business_name"
+      | "owner_name"
+      | "phone"
+      | "address"
+      | "language"
+      | "email"
+      | "logo_url"
+      | "footer_note"
+      | "default_paper_size"
+    >
+  >
 ): Promise<BusinessProfile> {
   if (getDataMode() === "preview") {
     const db = readPreview();
-    db.profile = { ...db.profile, ...updates };
+    db.profile = {
+      ...db.profile,
+      ...updates,
+      default_paper_size: normalizePaperSize(
+        updates.default_paper_size ?? db.profile.default_paper_size
+      ),
+    };
     writePreview(db);
-    return db.profile;
+    return {
+      ...db.profile,
+      auth_email: db.profile.auth_email ?? db.profile.email,
+    };
   }
 
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
+  const user = await requireCurrentUser(supabase);
 
   const { data, error } = await supabase
     .from("profiles")
@@ -226,8 +279,49 @@ export async function updateBusinessProfile(
     address: data.address,
     currency: data.currency ?? "BDT",
     language: (data.language as Language) ?? "en",
-    email: user.email,
+    email: data.email ?? "",
+    auth_email: user.email,
+    logo_url: data.logo_url ?? "",
+    footer_note: data.footer_note ?? "",
+    default_paper_size: normalizePaperSize(data.default_paper_size),
   };
+}
+
+export async function uploadShopLogo(file: File): Promise<string> {
+  const allowed = ["image/png", "image/jpeg", "image/webp"];
+  if (!allowed.includes(file.type)) {
+    throw new Error("Only PNG, JPG, or WebP logo images are allowed.");
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error("Logo image must be 2MB or smaller.");
+  }
+
+  if (getDataMode() === "preview") {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Could not read logo file."));
+      };
+      reader.onerror = () => reject(new Error("Could not read logo file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const path = `${user.id}/logo-${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage.from("shop-logos").upload(path, file, {
+    contentType: file.type,
+    upsert: true,
+    cacheControl: "31536000",
+  });
+  if (error) throw new Error(error.message);
+
+  const { data } = supabase.storage.from("shop-logos").getPublicUrl(path);
+  return data.publicUrl;
 }
 
 // ============================================================================
@@ -249,9 +343,10 @@ export async function createProduct(input: ProductInput): Promise<Product> {
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data, error } = await supabase
     .from("products")
-    .insert(input)
+    .insert({ ...input, user_id: user.id })
     .select("*")
     .single();
 
@@ -281,10 +376,12 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Pr
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data, error } = await supabase
     .from("products")
     .update(input)
     .eq("id", id)
+    .eq("user_id", user.id)
     .select("*")
     .single();
 
@@ -327,7 +424,12 @@ export async function deleteProduct(id: string): Promise<void> {
   }
 
   const supabase = createClient();
-  const { error } = await supabase.from("products").delete().eq("id", id);
+  const user = await requireCurrentUser(supabase);
+  const { error } = await supabase
+    .from("products")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id);
   if (error) throw new Error(error.message);
 }
 
@@ -396,6 +498,7 @@ export async function createSale(input: SaleInput, existingInvoices: string[]): 
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data: saleId, error } = await supabase.rpc("create_sale_atomic", {
     p_invoice_no: invoiceNo,
     p_customer_name: input.customer_name || "Walk-in Customer",
@@ -415,6 +518,8 @@ export async function createSale(input: SaleInput, existingInvoices: string[]): 
     .from("sales")
     .select("*, items:sale_items(*)")
     .eq("id", saleId)
+    .eq("user_id", user.id)
+    .eq("items.user_id", user.id)
     .single();
 
   if (fetchErr || !created) throw new Error(fetchErr?.message ?? "Failed to load created sale");
@@ -470,6 +575,7 @@ export async function updateSalePayment(
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { error } = await supabase
     .from("sales")
     .update({
@@ -479,7 +585,8 @@ export async function updateSalePayment(
       payment_method: updates.payment_method,
       notes: updates.notes,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user.id);
 
   if (error) throw new Error(error.message);
 }
@@ -524,9 +631,10 @@ export async function createExpense(input: ExpenseInput): Promise<Expense> {
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data, error } = await supabase
     .from("expenses")
-    .insert(input)
+    .insert({ ...input, user_id: user.id })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -549,10 +657,12 @@ export async function updateExpense(id: string, input: ExpenseInput): Promise<Ex
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data, error } = await supabase
     .from("expenses")
     .update(input)
     .eq("id", id)
+    .eq("user_id", user.id)
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -568,7 +678,12 @@ export async function deleteExpense(id: string): Promise<void> {
   }
 
   const supabase = createClient();
-  const { error } = await supabase.from("expenses").delete().eq("id", id);
+  const user = await requireCurrentUser(supabase);
+  const { error } = await supabase
+    .from("expenses")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id);
   if (error) throw new Error(error.message);
 }
 
@@ -625,9 +740,11 @@ export async function createOrder(
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { data: orderRow, error } = await supabase
     .from("orders")
     .insert({
+      user_id: user.id,
       order_no: orderNo,
       customer_name: input.customer_name,
       customer_phone: input.customer_phone,
@@ -649,6 +766,7 @@ export async function createOrder(
   if (error || !orderRow) throw new Error(error?.message ?? "Failed to create order");
 
   const itemPayload = input.items.map((it) => ({
+    user_id: user.id,
     order_id: orderRow.id,
     product_id: it.product_id,
     product_name: it.product_name,
@@ -705,10 +823,15 @@ export async function updateOrderStatus(
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const payload: Record<string, unknown> = { status };
   if (convertedSaleId !== undefined) payload.converted_sale_id = convertedSaleId;
 
-  const { error } = await supabase.from("orders").update(payload).eq("id", id);
+  const { error } = await supabase
+    .from("orders")
+    .update(payload)
+    .eq("id", id)
+    .eq("user_id", user.id);
   if (error) throw new Error(error.message);
 }
 
@@ -755,6 +878,7 @@ export async function updateOrder(id: string, input: OrderInput): Promise<void> 
   }
 
   const supabase = createClient();
+  const user = await requireCurrentUser(supabase);
   const { error } = await supabase
     .from("orders")
     .update({
@@ -772,14 +896,20 @@ export async function updateOrder(id: string, input: OrderInput): Promise<void> 
       notes: input.notes,
       order_date: input.order_date,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user.id);
 
   if (error) throw new Error(error.message);
 
-  const { error: delErr } = await supabase.from("order_items").delete().eq("order_id", id);
+  const { error: delErr } = await supabase
+    .from("order_items")
+    .delete()
+    .eq("order_id", id)
+    .eq("user_id", user.id);
   if (delErr) throw new Error(delErr.message);
 
   const itemPayload = input.items.map((it) => ({
+    user_id: user.id,
     order_id: id,
     product_id: it.product_id,
     product_name: it.product_name,
@@ -802,7 +932,12 @@ export async function deleteOrder(id: string): Promise<void> {
   }
 
   const supabase = createClient();
-  const { error } = await supabase.from("orders").delete().eq("id", id);
+  const user = await requireCurrentUser(supabase);
+  const { error } = await supabase
+    .from("orders")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id);
   if (error) throw new Error(error.message);
 }
 

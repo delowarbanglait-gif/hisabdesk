@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   X,
+  Phone,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { Modal } from "@/components/ui/modal";
@@ -366,7 +367,12 @@ export function OrdersView() {
                   </div>
                   <div className="text-xs text-[#536058] flex flex-wrap gap-x-3 gap-y-0.5">
                     <span>{formatDateShort(o.order_date, lang)}</span>
-                    {o.customer_phone && <span>📞 {o.customer_phone}</span>}
+                    {o.customer_phone && (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Phone className="w-3 h-3 text-[#76827a] shrink-0" />
+                        {o.customer_phone}
+                      </span>
+                    )}
                     {o.delivery_address && <span className="truncate max-w-md">{o.delivery_address}</span>}
                   </div>
                   <div className="text-xs text-[#76827a]">
@@ -391,7 +397,7 @@ export function OrdersView() {
                     onChange={(e) =>
                       void changeOrderStatus(o.id, e.target.value as OrderStatus)
                     }
-                    className="field-input !w-auto !py-1.5 !text-xs font-semibold"
+                    className="field-input !w-auto !py-2 font-semibold"
                     aria-label="Change order status"
                   >
                     {STATUSES.map((st) => (
@@ -533,7 +539,7 @@ export function OrdersView() {
               >
                 <div className="col-span-12 sm:col-span-5">
                   <input
-                    className="field-input !py-1.5 !text-xs"
+                    className="field-input !py-2"
                     value={item.product_name}
                     onChange={(e) =>
                       setItems((prev) =>
@@ -550,7 +556,7 @@ export function OrdersView() {
                     type="number"
                     min="0.01"
                     step="0.01"
-                    className="field-input !py-1.5 !text-xs tabular-nums"
+                    className="field-input !py-2 tabular-nums"
                     value={item.quantity}
                     onChange={(e) =>
                       setItems((prev) =>
@@ -566,7 +572,7 @@ export function OrdersView() {
                     type="number"
                     min="0"
                     step="0.01"
-                    className="field-input !py-1.5 !text-xs tabular-nums"
+                    className="field-input !py-2 tabular-nums"
                     value={item.unit_price}
                     onChange={(e) =>
                       setItems((prev) =>

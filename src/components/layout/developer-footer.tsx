@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { Phone, MessageCircle, Globe } from "lucide-react";
 
 export function DeveloperFooter({ compact = false }: { compact?: boolean }) {
@@ -60,6 +61,15 @@ export function DeveloperFooter({ compact = false }: { compact?: boolean }) {
             <Globe className="w-3.5 h-3.5 text-[#0f6a4f] shrink-0" />
             <span>banglait.bd</span>
           </a>
+
+          {!compact && (
+            <Link
+              href="/privacy"
+              className="inline-flex items-center hover:text-[#0f6a4f] transition-colors font-medium"
+            >
+              Privacy
+            </Link>
+          )}
         </div>
       </div>
     </footer>

@@ -108,6 +108,11 @@ const DEFAULT_PROFILE: BusinessProfile = {
   address: "",
   currency: "BDT",
   language: "en",
+  email: "",
+  auth_email: "",
+  logo_url: "",
+  footer_note: "",
+  default_paper_size: "a6",
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -128,7 +133,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [appSettings, setAppSettingsState] = useState<AppThemeSettings>(DEFAULT_APP_SETTINGS);
 
-  const isSuperAdmin = isSuperAdminEmail(profile.email);
+  const isSuperAdmin = isSuperAdminEmail(profile.auth_email ?? profile.email);
 
   const setAppSettings = useCallback((settings: AppThemeSettings) => {
     setAppSettingsState(settings);

@@ -84,11 +84,35 @@ export const orderSchema = z.object({
   items: z.array(lineItemSchema).min(1, "Add at least one item to the order"),
 });
 
+export const paperSizeSchema = z.enum(["a6", "a4", "80mm"]);
+
+export const safeLogoUrlSchema = z
+  .string()
+  .trim()
+  .max(400000, "Logo image is too large")
+  .refine(
+    (val) =>
+      val === "" ||
+      /^https?:\/\/.+/i.test(val) ||
+      /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(val),
+    "Logo must be a PNG, JPG, or WebP image URL"
+  )
+  .default("");
+
 export const profileSchema = z.object({
   business_name: z.string().trim().min(1, "Business name is required").max(100),
   owner_name: z.string().trim().max(80).default(""),
   phone: z.string().trim().max(24).default(""),
   address: z.string().trim().max(200).default(""),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Invalid email address")
+    .default(""),
+  logo_url: safeLogoUrlSchema,
+  footer_note: z.string().trim().max(240).default(""),
+  default_paper_size: paperSizeSchema.default("a6"),
 });
 
 export function getFirstZodError(err: z.ZodError): string {

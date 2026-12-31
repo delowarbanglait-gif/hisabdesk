@@ -142,8 +142,9 @@ export function buildSaleWhatsAppText(
   const parts = [
     header,
     profile.address ? profile.address : null,
-    profile.phone ? `📞 ${profile.phone}` : null,
-    "━━━━━━━━━━━━━━━━━━",
+    profile.phone ? `${isBn ? "ফোন" : "Phone"}: ${profile.phone}` : null,
+    profile.email ? `${isBn ? "ইমেইল" : "Email"}: ${profile.email}` : null,
+    "----------------------------",
     isBn
       ? `ইনভয়েস: *${sale.invoice_no}*`
       : `Invoice: *${sale.invoice_no}*`,
@@ -154,9 +155,9 @@ export function buildSaleWhatsAppText(
       ? `ক্রেতা: ${sale.customer_name}`
       : `Customer: ${sale.customer_name}`,
     sale.customer_phone ? `${isBn ? "মোবাইল" : "Phone"}: ${sale.customer_phone}` : null,
-    "━━━━━━━━━━━━━━━━━━",
+    "----------------------------",
     ...lines,
-    "━━━━━━━━━━━━━━━━━━",
+    "----------------------------",
     `${isBn ? "সাবটোটাল" : "Subtotal"}: ${formatTaka(sale.subtotal, lang)}`,
     sale.discount > 0
       ? `${isBn ? "ডিসকাউন্ট" : "Discount"}: -${formatTaka(sale.discount, lang)}`
@@ -169,13 +170,15 @@ export function buildSaleWhatsAppText(
     sale.due_amount > 0
       ? `*${isBn ? "বাকি" : "Due"}: ${formatTaka(sale.due_amount, lang)}*`
       : isBn
-        ? "✅ সম্পূর্ণ পরিশোধিত"
-        : "✅ Paid in Full",
+        ? "সম্পূর্ণ পরিশোধিত"
+        : "Paid in Full",
     sale.notes ? `${isBn ? "নোট" : "Note"}: ${sale.notes}` : null,
     "",
-    isBn
-      ? "আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ! 🙏"
-      : "Thank you for your business! 🙏",
+    profile.footer_note?.trim()
+      ? profile.footer_note.trim()
+      : isBn
+        ? "আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।"
+        : "Thank you for your business.",
   ].filter(Boolean);
 
   return parts.join("\n");
@@ -198,8 +201,10 @@ export function buildOrderWhatsAppText(
 
   const parts = [
     header,
-    profile.phone ? `📞 ${profile.phone}` : null,
-    "━━━━━━━━━━━━━━━━━━",
+    profile.address ? profile.address : null,
+    profile.phone ? `${isBn ? "ফোন" : "Phone"}: ${profile.phone}` : null,
+    profile.email ? `${isBn ? "ইমেইল" : "Email"}: ${profile.email}` : null,
+    "----------------------------",
     `${isBn ? "অর্ডার নং" : "Order No"}: *${order.order_no}*`,
     `${isBn ? "স্ট্যাটাস" : "Status"}: *${order.status.toUpperCase()}*`,
     `${isBn ? "তারিখ" : "Date"}: ${formatDateShort(order.order_date, lang)}`,
@@ -208,9 +213,9 @@ export function buildOrderWhatsAppText(
     order.delivery_address
       ? `${isBn ? "ঠিকানা" : "Address"}: ${order.delivery_address}`
       : null,
-    "━━━━━━━━━━━━━━━━━━",
+    "----------------------------",
     ...lines,
-    "━━━━━━━━━━━━━━━━━━",
+    "----------------------------",
     `${isBn ? "সাবটোটাল" : "Subtotal"}: ${formatTaka(order.subtotal, lang)}`,
     order.discount > 0
       ? `${isBn ? "ডিসকাউন্ট" : "Discount"}: -${formatTaka(order.discount, lang)}`
@@ -225,9 +230,11 @@ export function buildOrderWhatsAppText(
     `*${isBn ? "বাকি / COD" : "Due / COD"}: ${formatTaka(order.due_amount, lang)}*`,
     order.notes ? `${isBn ? "কাস্টম নোট" : "Note"}: ${order.notes}` : null,
     "",
-    isBn
-      ? "অর্ডারের জন্য ধন্যবাদ! দ্রুত ডেলিভারি করা হবে।"
-      : "Thank you for your order! We will deliver it shortly.",
+    profile.footer_note?.trim()
+      ? profile.footer_note.trim()
+      : isBn
+        ? "অর্ডারের জন্য ধন্যবাদ! দ্রুত ডেলিভারি করা হবে।"
+        : "Thank you for your order! We will deliver it shortly.",
   ].filter(Boolean);
 
   return parts.join("\n");

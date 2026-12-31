@@ -37,6 +37,7 @@ export interface BusinessProfile {
   currency: string;
   language: Language;
   email?: string;
+  auth_email?: string;
   logo_url?: string;
   footer_note?: string;
   default_paper_size?: PaperSize;

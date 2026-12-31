@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
+  Minus,
   Search,
   ReceiptText,
   MessageCircle,
   Trash2,
   Pencil,
   X,
+  Printer,
+  Check,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { Modal } from "@/components/ui/modal";
@@ -20,7 +23,7 @@ import { InvoiceModal } from "@/components/invoices/invoice-modal";
 import { formatDateShort, formatNumber, formatTaka, todayISO } from "@/lib/format";
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, t } from "@/lib/i18n";
 import { getFirstZodError, saleSchema } from "@/lib/validation";
-import type { LineItemInput, PaymentMethod, Sale } from "@/lib/types";
+import type { LineItemInput, PaymentMethod, Product, Sale } from "@/lib/types";
 
 const METHODS = Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[];
 
@@ -30,6 +33,7 @@ export function SalesView() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [invoiceTarget, setInvoiceTarget] = useState<Sale | null>(null);
+  const [autoPrintInvoice, setAutoPrintInvoice] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Sale | null>(null);
   const [editPaymentTarget, setEditPaymentTarget] = useState<Sale | null>(null);
   const [payAmount, setPayAmount] = useState(0);
@@ -37,8 +41,11 @@ export function SalesView() {
   const [payNotes, setPayNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const printAfterSaveRef = useRef(false);
 
-  // New Sale form state
+  // Fast POS Sale state
+  const [posSearch, setPosSearch] = useState("");
+  const [posCategory, setPosCategory] = useState("all");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [saleDate, setSaleDate] = useState(todayISO());
@@ -48,7 +55,34 @@ export function SalesView() {
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<LineItemInput[]>([]);
-  const [selectedProdId, setSelectedProdId] = useState("");
+
+  const categories = useMemo(() => {
+    const set = new Set(products.map((p) => p.category).filter(Boolean));
+    return Array.from(set).sort();
+  }, [products]);
+
+  const posProducts = useMemo(() => {
+    const q = posSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (posCategory !== "all" && p.category !== posCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      );
+    });
+  }, [products, posSearch, posCategory]);
+
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const it of items) {
+      if (it.product_id) {
+        map.set(it.product_id, (map.get(it.product_id) ?? 0) + it.quantity);
+      }
+    }
+    return map;
+  }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -92,6 +126,8 @@ export function SalesView() {
   }, [items, discount, deliveryCharge, paidAmount]);
 
   const openNewSale = () => {
+    setPosSearch("");
+    setPosCategory("all");
     setCustomerName("");
     setCustomerPhone("");
     setSaleDate(todayISO());
@@ -101,33 +137,24 @@ export function SalesView() {
     setPaidAmount("");
     setNotes("");
     setItems([]);
-    setSelectedProdId(products[0]?.id ?? "");
+    printAfterSaveRef.current = false;
     setCreateOpen(true);
   };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
-      queueMicrotask(() => {
-        setSelectedProdId((prev) => prev || products[0]?.id || "");
-        setCreateOpen(true);
-      });
+      queueMicrotask(() => setCreateOpen(true));
     }
-  }, [products]);
+  }, []);
 
-  const addSelectedProduct = () => {
-    const prod = products.find((p) => p.id === selectedProdId);
-    if (!prod) {
-      setItems((prev) => [
-        ...prev,
-        { product_id: null, product_name: "", quantity: 1, unit_price: 0, cost_price: 0 },
-      ]);
-      return;
-    }
+  const tapAddProduct = (prod: Product) => {
     setItems((prev) => {
       const idx = prev.findIndex((i) => i.product_id === prod.id);
       if (idx !== -1) {
-        return prev.map((it, i) => (i === idx ? { ...it, quantity: it.quantity + 1 } : it));
+        return prev.map((it, i) =>
+          i === idx ? { ...it, quantity: Number((it.quantity + 1).toFixed(2)) } : it
+        );
       }
       return [
         ...prev,
@@ -142,6 +169,23 @@ export function SalesView() {
     });
   };
 
+  const addCustomItem = () => {
+    setItems((prev) => [
+      ...prev,
+      { product_id: null, product_name: "", quantity: 1, unit_price: 0, cost_price: 0 },
+    ]);
+  };
+
+  const stepQty = (idx: number, delta: number) => {
+    setItems((prev) =>
+      prev
+        .map((it, i) =>
+          i === idx ? { ...it, quantity: Number((it.quantity + delta).toFixed(2)) } : it
+        )
+        .filter((it) => it.quantity > 0)
+    );
+  };
+
   const updateItem = (idx: number, patch: Partial<LineItemInput>) => {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   };
@@ -150,8 +194,8 @@ export function SalesView() {
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleCreateSale = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitSale = async (shouldPrint: boolean) => {
+    printAfterSaveRef.current = shouldPrint;
     const parsed = saleSchema.safeParse({
       customer_name: customerName.trim() || "Walk-in Customer",
       customer_phone: customerPhone.trim(),
@@ -177,12 +221,18 @@ export function SalesView() {
     try {
       const created = await addSale(parsed.data);
       setCreateOpen(false);
+      setAutoPrintInvoice(printAfterSaveRef.current);
       setInvoiceTarget(created);
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "Failed to save sale");
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCreateSale = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitSale(false);
   };
 
   const openEditPayment = (sale: Sale) => {
@@ -229,13 +279,13 @@ export function SalesView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#17201c]">
-            {t(lang, "Sales & Invoices", "বিক্রয় ও ইনভয়েস")}
+            {t(lang, "Sales & POS", "বিক্রয় ও POS")}
           </h1>
           <p className="text-xs sm:text-sm text-[#536058] mt-0.5">
             {t(
               lang,
-              "Create invoices with auto stock deduction, profit calculation & WhatsApp share.",
-              "স্বয়ংক্রিয় স্টক আপডেট, লাভের হিসাব ও হোয়াটসঅ্যাপ ইনভয়েস শেয়ার।"
+              "Fast tap-to-add billing with auto stock deduction, profit calculation & WhatsApp invoice.",
+              "দ্রুত পণ্য ট্যাপ করে বিল তৈরি, স্টক আপডেট, লাভের হিসাব ও হোয়াটসঅ্যাপ ইনভয়েস।"
             )}
           </p>
         </div>
@@ -365,24 +415,27 @@ export function SalesView() {
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#b42318]">
                         {s.due_amount > 0 ? formatTaka(s.due_amount, lang) : "—"}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#0c5540]">
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[var(--brand-text)]">
                         {formatTaka(s.profit_total, lang)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            onClick={() => setInvoiceTarget(s)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#e9f4ef] text-[#0c5540] px-2.5 py-1.5 text-xs font-semibold hover:bg-[#d8ede4] cursor-pointer"
+                            onClick={() => {
+                              setAutoPrintInvoice(false);
+                              setInvoiceTarget(s);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-text)] px-2.5 py-2 text-xs font-semibold hover:opacity-90 cursor-pointer"
                             title={t(lang, "WhatsApp / Print Invoice", "হোয়াটসঅ্যাপ / প্রিন্ট")}
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
-                            <span>WA</span>
+                            <span>{t(lang, "Invoice", "ইনভয়েস")}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => openEditPayment(s)}
-                            className="p-1.5 rounded-lg text-[#536058] hover:bg-[#eff1ec] cursor-pointer"
+                            className="p-2 rounded-lg text-[#536058] hover:bg-[#eff1ec] cursor-pointer"
                             aria-label="Update payment"
                           >
                             <Pencil className="w-4 h-4" />
@@ -390,7 +443,7 @@ export function SalesView() {
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(s)}
-                            className="p-1.5 rounded-lg text-[#b42318] hover:bg-[#fdecea] cursor-pointer"
+                            className="p-2 rounded-lg text-[#b42318] hover:bg-[#fdecea] cursor-pointer"
                             aria-label="Delete sale"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -433,7 +486,7 @@ export function SalesView() {
                       <div className="font-bold text-sm tabular-nums text-[#17201c]">
                         {formatTaka(s.total_amount, lang)}
                       </div>
-                      <div className="text-[11px] font-semibold text-[#0c5540] tabular-nums">
+                      <div className="text-[11px] font-semibold text-[var(--brand-text)] tabular-nums">
                         +{formatTaka(s.profit_total, lang)}
                       </div>
                     </div>
@@ -450,25 +503,30 @@ export function SalesView() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setInvoiceTarget(s)}
-                        className="btn-whatsapp !py-1.5 !px-2.5 !text-xs"
+                        onClick={() => {
+                          setAutoPrintInvoice(false);
+                          setInvoiceTarget(s);
+                        }}
+                        className="btn-whatsapp !min-h-[40px] !py-1.5 !px-3 !text-xs"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        WhatsApp
+                        <span>{t(lang, "Invoice", "ইনভয়েস")}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditPayment(s)}
-                        className="btn-secondary !py-1.5 !px-2.5 !text-xs"
+                        className="btn-secondary !min-h-[40px] !min-w-[40px] !p-2"
+                        aria-label="Update payment"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(s)}
-                        className="p-1.5 rounded-lg border border-[#f5c2bd] text-[#b42318] bg-[#fdecea]"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#f5c2bd] text-[#b42318] bg-[#fdecea] cursor-pointer"
+                        aria-label="Delete sale"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -479,14 +537,307 @@ export function SalesView() {
         )}
       </div>
 
-      {/* Create Sale Modal */}
+      {/* Fast POS Create Sale Modal */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={t(lang, "Create New Sale Invoice", "নতুন বিক্রয় ইনভয়েস")}
-        size="lg"
+        title={t(lang, "Fast POS · New Sale", "দ্রুত POS · নতুন বিক্রয়")}
+        size="xl"
       >
         <form onSubmit={handleCreateSale} className="space-y-4">
+          {/* Step 1: Search & Tap to Add Products */}
+          <div className="rounded-xl border border-[#e3e6de] bg-[#f9faf8] p-3 space-y-2.5">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#76827a] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={posSearch}
+                  onChange={(e) => setPosSearch(e.target.value)}
+                  placeholder={t(
+                    lang,
+                    "Search product name or SKU to tap & add...",
+                    "পণ্য বা SKU খুঁজুন এবং ট্যাপ করে যোগ করুন..."
+                  )}
+                  className="field-input !pl-9"
+                  autoFocus
+                />
+              </div>
+              <button
+                type="button"
+                onClick={addCustomItem}
+                id="btn-add-custom-item"
+                className="btn-secondary shrink-0 !text-xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t(lang, "Custom Item", "কাস্টম পণ্য")}</span>
+              </button>
+            </div>
+
+            {categories.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setPosCategory("all")}
+                  className={`shrink-0 rounded-lg px-3 min-h-[34px] text-xs font-semibold border cursor-pointer transition-colors ${
+                    posCategory === "all"
+                      ? "bg-[var(--brand)] border-[var(--brand)] text-white"
+                      : "bg-white border-[#e3e6de] text-[#536058]"
+                  }`}
+                >
+                  {t(lang, "All", "সব")}
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPosCategory(cat)}
+                    className={`shrink-0 rounded-lg px-3 min-h-[34px] text-xs font-semibold border cursor-pointer transition-colors ${
+                      posCategory === cat
+                        ? "bg-[var(--brand)] border-[var(--brand)] text-white"
+                        : "bg-white border-[#e3e6de] text-[#536058]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {posProducts.length === 0 ? (
+              <p className="text-xs text-[#76827a] text-center py-4">
+                {t(lang, "No matching products.", "কোনো পণ্য পাওয়া যায়নি।")}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-0.5">
+                {posProducts.map((prod) => {
+                  const inCart = cartQtyMap.get(prod.id) ?? 0;
+                  const out = prod.stock_qty <= 0;
+                  return (
+                    <button
+                      key={prod.id}
+                      type="button"
+                      onClick={() => tapAddProduct(prod)}
+                      className={`text-left rounded-xl border p-2.5 min-h-[68px] flex flex-col justify-between transition-all active:scale-[0.98] cursor-pointer ${
+                        inCart > 0
+                          ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                          : "border-[#e3e6de] bg-white hover:border-[#cdd3c7]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <span className="text-xs font-bold text-[#17201c] leading-snug line-clamp-2">
+                          {prod.name}
+                        </span>
+                        {inCart > 0 && (
+                          <span className="shrink-0 min-w-[20px] h-5 px-1 rounded-full bg-[var(--brand)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                            {formatNumber(inCart, lang)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-1 mt-1.5 text-[11px] tabular-nums">
+                        <span className="font-extrabold text-[var(--brand-text)]">
+                          {formatTaka(prod.selling_price, lang)}
+                        </span>
+                        <span className={out ? "text-[#b42318] font-semibold" : "text-[#76827a]"}>
+                          {formatNumber(prod.stock_qty, lang)} {prod.unit}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Step 2: Cart Items with Large +/- Buttons */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#536058]">
+                {t(lang, "Cart Items", "কার্টের পণ্য")} ({formatNumber(items.length, lang)})
+              </h3>
+              {items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setItems([])}
+                  className="text-xs font-semibold text-[#b42318] hover:underline cursor-pointer"
+                >
+                  {t(lang, "Clear", "সব মুছুন")}
+                </button>
+              )}
+            </div>
+
+            {items.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#cdd3c7] py-4 px-3 text-center text-xs text-[#76827a]">
+                {t(lang, "Tap any product above to add it to the bill.", "বিল তৈরি করতে উপরের যেকোনো পণ্যে ট্যাপ করুন।")}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                {items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-[#e3e6de] bg-white p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        className="field-input !min-h-[40px] !py-1.5 flex-1 font-semibold"
+                        value={item.product_name}
+                        onChange={(e) => updateItem(idx, { product_name: e.target.value })}
+                        placeholder={t(lang, "Item name", "পণ্যের নাম")}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeItem(idx)}
+                        className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#b42318] hover:bg-[#fdecea] shrink-0 cursor-pointer"
+                        aria-label="Remove item"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => stepQty(idx, -1)}
+                          className="min-w-[40px] min-h-[40px] rounded-lg border border-[#e3e6de] bg-[#f6f7f4] flex items-center justify-center hover:bg-[#eff1ec] cursor-pointer"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          className="field-input !w-20 !min-h-[40px] !py-1 text-center font-bold tabular-nums"
+                          value={item.quantity}
+                          onChange={(e) => updateItem(idx, { quantity: Number(e.target.value) })}
+                          aria-label="Quantity"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepQty(idx, 1)}
+                          className="min-w-[40px] min-h-[40px] rounded-lg border border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-text)] flex items-center justify-center cursor-pointer"
+                          aria-label="Increase quantity"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          className="field-input !w-24 !min-h-[40px] !py-1 text-right tabular-nums"
+                          value={item.unit_price}
+                          onChange={(e) => updateItem(idx, { unit_price: Number(e.target.value) })}
+                          aria-label="Unit price"
+                        />
+                        <div className="min-w-[74px] text-right text-sm font-extrabold tabular-nums text-[#17201c]">
+                          {formatTaka(item.quantity * item.unit_price, lang)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Step 3: Clear Total Bar */}
+          <div className="rounded-xl bg-[var(--brand-soft)] border border-[var(--brand-border)] p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <div className="text-[#536058]">{t(lang, "Subtotal", "সাবটোটাল")}</div>
+              <div className="text-base font-bold text-[#17201c] tabular-nums">
+                {formatTaka(totals.subtotal, lang)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[#536058]">{t(lang, "Grand Total", "সর্বমোট")}</div>
+              <div className="text-lg font-extrabold text-[#17201c] tabular-nums">
+                {formatTaka(totals.grandTotal, lang)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[#536058]">{t(lang, "Due", "বাকি")}</div>
+              <div className="text-base font-bold text-[#b42318] tabular-nums">
+                {formatTaka(totals.due, lang)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[var(--brand-text)]">{t(lang, "Est. Profit", "আনুমানিক লাভ")}</div>
+              <div className="text-base font-extrabold text-[var(--brand-text)] tabular-nums">
+                {formatTaka(totals.profit, lang)}
+              </div>
+            </div>
+          </div>
+
+          {/* Step 4: Payment & Customer Details */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="field-label">{t(lang, "Discount (৳)", "ডিসকাউন্ট (৳)")}</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className="field-input tabular-nums"
+                value={discount}
+                onChange={(e) => setDiscount(Number(e.target.value))}
+              />
+            </div>
+            <div>
+              <label className="field-label">{t(lang, "Delivery (৳)", "ডেলিভারি (৳)")}</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className="field-input tabular-nums"
+                value={deliveryCharge}
+                onChange={(e) => setDeliveryCharge(Number(e.target.value))}
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label className="field-label !mb-0">{t(lang, "Paid Amount (৳)", "পরিশোধিত (৳)")}</label>
+                <button
+                  type="button"
+                  onClick={() => setPaidAmount("")}
+                  className="text-[11px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
+                >
+                  {t(lang, "Full Paid", "সম্পূর্ণ পরিশোধ")}
+                </button>
+              </div>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className="field-input tabular-nums"
+                value={paidAmount}
+                onChange={(e) => setPaidAmount(e.target.value)}
+                placeholder={String(totals.grandTotal)}
+              />
+            </div>
+          </div>
+
+          {/* Payment Method Chips */}
+          <div className="flex flex-wrap gap-1.5">
+            {METHODS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setPaymentMethod(m)}
+                className={`px-3 min-h-[38px] rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                  paymentMethod === m
+                    ? "bg-[var(--brand)] border-[var(--brand)] text-white"
+                    : "bg-white border-[#e3e6de] text-[#536058]"
+                }`}
+              >
+                {PAYMENT_METHOD_LABELS[m][lang]}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="field-label" htmlFor="sale-cname">
@@ -527,174 +878,6 @@ export function SalesView() {
             </div>
           </div>
 
-          {/* Item Picker */}
-          <div className="rounded-xl border border-[#e3e6de] bg-[#f9faf8] p-3 space-y-3">
-            <div className="flex flex-col sm:flex-row gap-2">
-              <select
-                value={selectedProdId}
-                onChange={(e) => setSelectedProdId(e.target.value)}
-                className="field-input flex-1"
-                aria-label="Select product"
-              >
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {formatTaka(p.selling_price, lang)} ({t(lang, "Stock", "স্টক")}: {p.stock_qty})
-                  </option>
-                ))}
-                <option value="">+ {t(lang, "Custom Item", "কাস্টম পণ্য")}</option>
-              </select>
-              <button
-                type="button"
-                onClick={addSelectedProduct}
-                id="btn-add-sale-item"
-                className="btn-secondary shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                {t(lang, "Add Item", "পণ্য যোগ")}
-              </button>
-            </div>
-
-            {items.length === 0 ? (
-              <p className="text-xs text-[#76827a] text-center py-3">
-                {t(lang, "Add at least one item to calculate total & profit.", "মোট ও লাভ হিসাব করতে অন্তত একটি পণ্য যোগ করুন।")}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-12 gap-2 items-center bg-white border border-[#e3e6de] rounded-lg p-2"
-                  >
-                    <div className="col-span-12 sm:col-span-5">
-                      <input
-                        className="field-input !py-1.5 !text-xs"
-                        value={item.product_name}
-                        onChange={(e) => updateItem(idx, { product_name: e.target.value })}
-                        placeholder={t(lang, "Item name", "পণ্যের নাম")}
-                        required
-                      />
-                    </div>
-                    <div className="col-span-4 sm:col-span-2">
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        className="field-input !py-1.5 !text-xs tabular-nums"
-                        value={item.quantity}
-                        onChange={(e) => updateItem(idx, { quantity: Number(e.target.value) })}
-                        title="Qty"
-                      />
-                    </div>
-                    <div className="col-span-4 sm:col-span-2">
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        className="field-input !py-1.5 !text-xs tabular-nums"
-                        value={item.unit_price}
-                        onChange={(e) => updateItem(idx, { unit_price: Number(e.target.value) })}
-                        title="Rate"
-                      />
-                    </div>
-                    <div className="col-span-3 sm:col-span-2 text-right text-xs font-bold tabular-nums text-[#17201c]">
-                      {formatTaka(item.quantity * item.unit_price, lang)}
-                    </div>
-                    <div className="col-span-1 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => removeItem(idx)}
-                        className="p-1 text-[#b42318] hover:bg-[#fdecea] rounded cursor-pointer"
-                        aria-label="Remove item"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Pricing & Payment */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="field-label">{t(lang, "Discount (৳)", "ডিসকাউন্ট (৳)")}</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                className="field-input tabular-nums"
-                value={discount}
-                onChange={(e) => setDiscount(Number(e.target.value))}
-              />
-            </div>
-            <div>
-              <label className="field-label">{t(lang, "Delivery (৳)", "ডেলিভারি (৳)")}</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                className="field-input tabular-nums"
-                value={deliveryCharge}
-                onChange={(e) => setDeliveryCharge(Number(e.target.value))}
-              />
-            </div>
-            <div>
-              <label className="field-label">{t(lang, "Paid Amount (৳)", "পরিশোধিত (৳)")}</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                className="field-input tabular-nums"
-                value={paidAmount}
-                onChange={(e) => setPaidAmount(e.target.value)}
-                placeholder={String(totals.grandTotal)}
-              />
-            </div>
-            <div>
-              <label className="field-label">{t(lang, "Method", "মাধ্যম")}</label>
-              <select
-                className="field-input"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-              >
-                {METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {PAYMENT_METHOD_LABELS[m][lang]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Real-time Calculation Summary */}
-          <div className="rounded-xl bg-[#e9f4ef] border border-[#cde5db] p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <div className="text-[#536058]">{t(lang, "Subtotal", "সাবটোটাল")}</div>
-              <div className="text-sm font-bold text-[#17201c] tabular-nums">
-                {formatTaka(totals.subtotal, lang)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[#536058]">{t(lang, "Grand Total", "সর্বমোট")}</div>
-              <div className="text-sm font-extrabold text-[#17201c] tabular-nums">
-                {formatTaka(totals.grandTotal, lang)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[#536058]">{t(lang, "Due", "বাকি")}</div>
-              <div className="text-sm font-bold text-[#b42318] tabular-nums">
-                {formatTaka(totals.due, lang)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[#0c5540]">{t(lang, "Est. Profit", "আনুমানিক লাভ")}</div>
-              <div className="text-sm font-extrabold text-[#0c5540] tabular-nums">
-                {formatTaka(totals.profit, lang)}
-              </div>
-            </div>
-          </div>
-
           <div>
             <label className="field-label">{t(lang, "Notes (Optional)", "নোট (ঐচ্ছিক)")}</label>
             <input
@@ -705,16 +888,33 @@ export function SalesView() {
             />
           </div>
 
-          <div className="pt-1 flex justify-end gap-2">
+          {/* One-Tap Save & Print Actions */}
+          <div className="pt-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="btn-secondary"
+              className="btn-secondary order-3 sm:order-1"
             >
               {t(lang, "Cancel", "বাতিল")}
             </button>
-            <button type="submit" disabled={saving} id="btn-save-sale" className="btn-primary">
-              {saving ? "..." : t(lang, "Save Invoice", "ইনভয়েস সেভ করুন")}
+            <button
+              type="submit"
+              disabled={saving}
+              id="btn-save-sale"
+              className="btn-secondary order-2 sm:order-2 !border-[var(--brand)] !text-[var(--brand-text)]"
+            >
+              <Check className="w-4 h-4" />
+              <span>{saving ? "..." : t(lang, "Save Invoice", "ইনভয়েস সেভ")}</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              id="btn-save-print-sale"
+              onClick={() => void submitSale(true)}
+              className="btn-primary order-1 sm:order-3"
+            >
+              <Printer className="w-4 h-4" />
+              <span>{saving ? "..." : t(lang, "Save & Print", "সেভ ও প্রিন্ট")}</span>
             </button>
           </div>
         </form>
@@ -786,8 +986,12 @@ export function SalesView() {
 
       <InvoiceModal
         open={Boolean(invoiceTarget)}
-        onClose={() => setInvoiceTarget(null)}
+        onClose={() => {
+          setInvoiceTarget(null);
+          setAutoPrintInvoice(false);
+        }}
         sale={invoiceTarget}
+        autoPrint={autoPrintInvoice}
       />
 
       <ConfirmDialog

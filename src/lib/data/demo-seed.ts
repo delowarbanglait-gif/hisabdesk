@@ -439,7 +439,11 @@ export function buildInitialPreviewDataset(): PreviewDataset {
     address: "Mirpur 10, Dhaka 1216, Bangladesh",
     currency: "BDT",
     language: "en",
-    email: "preview@hisabdesk.local",
+    email: "sales@greenmartbd.example",
+    auth_email: "preview@hisabdesk.local",
+    logo_url: "",
+    footer_note: "Thank you for shopping with us. Goods sold can be exchanged within 7 days with invoice.",
+    default_paper_size: "a6",
   };
 
   return { profile, products, sales, expenses, orders };

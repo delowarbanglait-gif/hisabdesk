@@ -16,12 +16,18 @@ import {
   Building2,
   RotateCcw,
   ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { NAV_LABELS, t } from "@/lib/i18n";
 import { Modal } from "@/components/ui/modal";
 import { DeveloperFooter } from "@/components/layout/developer-footer";
+import { uploadShopLogo } from "@/lib/data/store";
 import { getFirstZodError, profileSchema } from "@/lib/validation";
+import type { PaperSize } from "@/lib/types";
 
 const NAV_ITEMS = [
   { key: "dashboard" as const, href: "/", icon: LayoutDashboard },
@@ -31,6 +37,8 @@ const NAV_ITEMS = [
   { key: "orders" as const, href: "/orders", icon: ShoppingBag },
   { key: "reports" as const, href: "/reports", icon: BarChart3 },
 ];
+
+const SIDEBAR_STORAGE_KEY = "hisabdesk_sidebar_collapsed_v1";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -49,14 +57,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     refresh,
   } = useApp();
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [canInstall, setCanInstall] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [bName, setBName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [bPhone, setBPhone] = useState("");
+  const [bEmail, setBEmail] = useState("");
   const [bAddress, setBAddress] = useState("");
+  const [bLogoUrl, setBLogoUrl] = useState("");
+  const [bFooterNote, setBFooterNote] = useState("");
+  const [bPaperSize, setBPaperSize] = useState<PaperSize>("a6");
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === "1") {
+        queueMicrotask(() => setSidebarCollapsed(true));
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const sync = () => {
@@ -86,8 +123,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setBName(profile.business_name);
     setOwnerName(profile.owner_name);
     setBPhone(profile.phone);
+    setBEmail(profile.email ?? "");
     setBAddress(profile.address);
+    setBLogoUrl(profile.logo_url ?? "");
+    setBFooterNote(profile.footer_note ?? "");
+    setBPaperSize(profile.default_paper_size ?? "a6");
     setProfileOpen(true);
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingLogo(true);
+    try {
+      const url = await uploadShopLogo(file);
+      setBLogoUrl(url);
+      notify("success", t(lang, "Logo ready. Click Save Settings.", "লোগো যুক্ত হয়েছে। সেভ বাটনে ট্যাপ করুন।"));
+    } catch (err) {
+      notify("error", err instanceof Error ? err.message : "Logo upload failed");
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -96,7 +154,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       business_name: bName,
       owner_name: ownerName,
       phone: bPhone,
+      email: bEmail,
       address: bAddress,
+      logo_url: bLogoUrl,
+      footer_note: bFooterNote,
+      default_paper_size: bPaperSize,
     });
     if (!parsed.success) {
       notify("error", getFirstZodError(parsed.error));
@@ -118,117 +180,205 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex bg-[#f6f7f4] text-[#17201c]">
-      {/* Desktop / Tablet Sidebar */}
-      <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 bg-white border-r border-[#e3e6de] sticky top-0 h-screen no-print">
-        <div className="px-5 py-5 flex items-center gap-3 border-b border-[#e3e6de]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icons/icon-192.png"
-            alt="HisabDesk"
-            className="w-9 h-9 rounded-xl shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="font-extrabold text-base tracking-tight text-[#17201c] leading-none">
-              HisabDesk
-            </div>
-            <div className="text-[11px] font-medium text-[#536058] mt-1 truncate">
-              {t(lang, profile.business_name || "হিসাবডেস্ক", profile.business_name || "হিসাবডেস্ক")}
-            </div>
+      {/* Desktop / Tablet Collapsible Sidebar */}
+      <aside
+        className={`hidden md:flex md:flex-col shrink-0 bg-white border-r border-[#e3e6de] sticky top-0 h-screen transition-[width] duration-200 ease-out no-print ${
+          sidebarCollapsed ? "md:w-[72px]" : "md:w-60 lg:w-64"
+        }`}
+      >
+        <div
+          className={`py-4 flex items-center border-b border-[#e3e6de] ${
+            sidebarCollapsed ? "justify-center px-2" : "justify-between px-4 gap-2"
+          }`}
+        >
+          <div className={`flex items-center gap-3 min-w-0 ${sidebarCollapsed ? "justify-center" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/icon-192.png"
+              alt="HisabDesk"
+              className="w-9 h-9 rounded-xl shrink-0"
+            />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-extrabold text-base tracking-tight text-[#17201c] leading-none">
+                  HisabDesk
+                </div>
+                <div className="text-[11px] font-medium text-[#536058] mt-1 truncate">
+                  {profile.business_name || "হিসাবডেস্ক"}
+                </div>
+              </div>
+            )}
           </div>
+
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              id="btn-collapse-sidebar"
+              aria-label={t(lang, "Collapse sidebar", "সাইডবার ছোট করুন")}
+              title={t(lang, "Collapse sidebar", "সাইডবার ছোট করুন")}
+              className="p-2 rounded-lg text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors shrink-0 cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 px-3 py-4 flex flex-col gap-1" aria-label="Main navigation">
+        <nav className="flex-1 px-2.5 py-3 flex flex-col gap-1 overflow-y-auto" aria-label="Main navigation">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              id="btn-expand-sidebar"
+              aria-label={t(lang, "Expand sidebar", "সাইডবার বড় করুন")}
+              title={t(lang, "Expand sidebar", "সাইডবার বড় করুন")}
+              className="flex items-center justify-center w-full rounded-xl py-2.5 mb-1 text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="w-[18px] h-[18px]" />
+            </button>
+          )}
+
           {NAV_ITEMS.map(({ key, href, icon: Icon }) => {
             const active = isActive(href);
+            const label = lang === "bn" ? NAV_LABELS[key].bn : NAV_LABELS[key].en;
             return (
               <Link
                 key={key}
                 href={href}
                 id={`nav-${key}`}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                title={sidebarCollapsed ? label : undefined}
+                aria-label={label}
+                className={`flex items-center rounded-xl py-2.5 min-h-[44px] text-sm font-semibold transition-colors ${
+                  sidebarCollapsed ? "justify-center px-2" : "gap-3 px-3.5"
+                } ${
                   active
-                    ? "bg-[#e9f4ef] text-[#0c5540]"
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
                     : "text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c]"
                 }`}
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={active ? 2.3 : 2} />
-                <span>{lang === "bn" ? NAV_LABELS[key].bn : NAV_LABELS[key].en}</span>
+                {!sidebarCollapsed && <span className="truncate">{label}</span>}
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#e3e6de] flex flex-col gap-1.5">
+        <div className="p-2.5 border-t border-[#e3e6de] flex flex-col gap-1">
           <button
             type="button"
             onClick={toggleLang}
             id="btn-lang-toggle-sidebar"
-            className="flex items-center justify-between w-full rounded-xl px-3 py-2 text-xs font-semibold text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors cursor-pointer"
+            title={sidebarCollapsed ? t(lang, "Switch Language", "ভাষা পরিবর্তন") : undefined}
+            aria-label={t(lang, "Switch Language", "ভাষা পরিবর্তন")}
+            className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors cursor-pointer ${
+              sidebarCollapsed ? "justify-center px-2" : "justify-between px-3"
+            }`}
           >
-            <span className="flex items-center gap-2">
-              <Languages className="w-4 h-4" />
-              {t(lang, "Language", "ভাষা")}
-            </span>
-            <span className="rounded-md bg-[#eff1ec] px-2 py-0.5 text-[11px] text-[#0f6a4f] font-bold">
-              {lang === "en" ? "বাংলা" : "EN"}
-            </span>
+            {sidebarCollapsed ? (
+              <Languages className="w-4 h-4 shrink-0" />
+            ) : (
+              <>
+                <span className="flex items-center gap-2">
+                  <Languages className="w-4 h-4 shrink-0" />
+                  {t(lang, "Language", "ভাষা")}
+                </span>
+                <span className="rounded-md bg-[#eff1ec] px-2 py-0.5 text-[11px] text-[var(--brand)] font-bold">
+                  {lang === "en" ? "বাংলা" : "EN"}
+                </span>
+              </>
+            )}
           </button>
 
           <button
             type="button"
             onClick={handleInstallClick}
             id="btn-install-pwa"
-            className="flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold text-[#0c5540] bg-[#e9f4ef] hover:bg-[#d8ede4] transition-colors cursor-pointer"
+            title={
+              sidebarCollapsed
+                ? canInstall
+                  ? t(lang, "Install App", "অ্যাপ ইনস্টল")
+                  : t(lang, "Add to Home Screen", "হোম স্ক্রিনে রাখুন")
+                : undefined
+            }
+            aria-label={t(lang, "Install App", "অ্যাপ ইনস্টল")}
+            className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold text-[var(--brand-text)] bg-[var(--brand-soft)] hover:opacity-90 transition-opacity cursor-pointer ${
+              sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+            }`}
           >
-            <Download className="w-4 h-4" />
-            <span>
-              {canInstall
-                ? t(lang, "Install App", "অ্যাপ ইনস্টল")
-                : t(lang, "Add to Home Screen", "হোম স্ক্রিনে রাখুন")}
-            </span>
+            <Download className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && (
+              <span className="truncate">
+                {canInstall
+                  ? t(lang, "Install App", "অ্যাপ ইনস্টল")
+                  : t(lang, "Add to Home Screen", "হোম স্ক্রিনে রাখুন")}
+              </span>
+            )}
           </button>
 
           {(isSuperAdmin || mode === "preview") && (
             <Link
               href="/super-admin"
               id="nav-super-admin"
-              className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+              title={sidebarCollapsed ? t(lang, "Super Admin", "সুপার অ্যাডমিন") : undefined}
+              aria-label={t(lang, "Super Admin", "সুপার অ্যাডমিন")}
+              className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold transition-colors ${
+                sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+              } ${
                 isActive("/super-admin")
                   ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
                   : "text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c]"
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span className="truncate">{t(lang, "Super Admin", "সুপার অ্যাডমিন")}</span>
+              {!sidebarCollapsed && (
+                <span className="truncate">{t(lang, "Super Admin", "সুপার অ্যাডমিন")}</span>
+              )}
             </Link>
           )}
 
           <button
             type="button"
             onClick={openProfileModal}
-            className="flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors cursor-pointer"
+            id="btn-shop-settings-sidebar"
+            title={sidebarCollapsed ? t(lang, "Shop Settings", "দোকানের তথ্য") : undefined}
+            aria-label={t(lang, "Shop Settings", "দোকানের তথ্য")}
+            className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold text-[#536058] hover:bg-[#eff1ec] hover:text-[#17201c] transition-colors cursor-pointer ${
+              sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+            }`}
           >
-            <Building2 className="w-4 h-4" />
-            <span className="truncate">{t(lang, "Invoice Header", "ইনভয়েস তথ্য")}</span>
+            <Building2 className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && (
+              <span className="truncate">{t(lang, "Shop Settings", "দোকানের তথ্য")}</span>
+            )}
           </button>
 
           {mode === "supabase" ? (
             <button
               type="button"
               onClick={() => void signOut()}
-              className="flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold text-[#b42318] hover:bg-[#fdecea] transition-colors cursor-pointer"
+              title={sidebarCollapsed ? t(lang, "Sign Out", "লগ আউট") : undefined}
+              aria-label={t(lang, "Sign Out", "লগ আউট")}
+              className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold text-[#b42318] hover:bg-[#fdecea] transition-colors cursor-pointer ${
+                sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+              }`}
             >
-              <LogOut className="w-4 h-4" />
-              <span>{t(lang, "Sign Out", "লগ আউট")}</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              {!sidebarCollapsed && <span>{t(lang, "Sign Out", "লগ আউট")}</span>}
             </button>
           ) : (
             <button
               type="button"
               onClick={() => void resetDemo()}
-              className="flex items-center gap-2 w-full rounded-xl px-3 py-2 text-xs font-semibold text-[#9a5b06] hover:bg-[#fdf3e3] transition-colors cursor-pointer"
+              title={sidebarCollapsed ? t(lang, "Reset Preview Data", "প্রিভিউ ডেটা রিসেট") : undefined}
+              aria-label={t(lang, "Reset Preview Data", "প্রিভিউ ডেটা রিসেট")}
+              className={`flex items-center w-full rounded-xl min-h-[40px] text-xs font-semibold text-[#9a5b06] hover:bg-[#fdf3e3] transition-colors cursor-pointer ${
+                sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
+              }`}
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>{t(lang, "Reset Preview Data", "প্রিভিউ ডেটা রিসেট")}</span>
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              {!sidebarCollapsed && (
+                <span className="truncate">{t(lang, "Reset Preview Data", "প্রিভিউ ডেটা রিসেট")}</span>
+              )}
             </button>
           )}
         </div>
@@ -237,13 +387,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header */}
-        <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#e3e6de] px-3.5 py-2.5 pt-safe flex items-center justify-between gap-2 no-print">
+        <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#e3e6de] px-safe py-2 pt-safe flex items-center justify-between gap-2 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icons/icon-192.png"
               alt="HisabDesk"
-              className="w-8 h-8 rounded-lg shrink-0"
+              className="w-9 h-9 rounded-lg shrink-0"
             />
             <div className="min-w-0">
               <div className="font-extrabold text-sm tracking-tight leading-none text-[#17201c] truncate">
@@ -260,7 +410,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleLang}
               id="btn-lang-toggle-mobile"
-              className="rounded-lg border border-[#e3e6de] bg-[#f6f7f4] px-2.5 py-1.5 text-[11px] font-bold text-[#0f6a4f] cursor-pointer"
+              className="rounded-lg border border-[#e3e6de] bg-[#f6f7f4] px-3 min-h-[40px] text-xs font-bold text-[var(--brand)] cursor-pointer"
             >
               {lang === "en" ? "বাংলা" : "EN"}
             </button>
@@ -268,15 +418,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={handleInstallClick}
               aria-label="Install app"
-              className="p-1.5 rounded-lg border border-[#e3e6de] bg-[#e9f4ef] text-[#0f6a4f] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#e3e6de] bg-[var(--brand-soft)] text-[var(--brand)] cursor-pointer"
             >
               <Download className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={openProfileModal}
-              aria-label="Business profile"
-              className="p-1.5 rounded-lg border border-[#e3e6de] bg-white text-[#536058] cursor-pointer"
+              id="btn-shop-settings-mobile"
+              aria-label="Shop settings"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#e3e6de] bg-white text-[#536058] cursor-pointer"
             >
               <Building2 className="w-4 h-4" />
             </button>
@@ -291,7 +442,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {t(
                 lang,
                 "Changes are saved in this browser. Connect Supabase env vars in Vercel for live cloud auth & database.",
-                "পরিবর্তনগুলো এই ব্রাউজারে সেভ হচ্ছে। লাইভ ক্লাউড ডেটাবেসের জন্য Vercel-এ Supabase এনভায়রনমেন্ট ভেরিয়েবল যুক্ত করুন।"
+                "পরিবর্তনগুলো এই ব্রাউজারে সেভ হচ্ছে। লাইভ ক্লাউড ডেটাবেসের জন্য Supabase এনভায়রনমেন্ট ভেরিয়েবল যুক্ত করুন।"
               )}
             </span>
           </div>
@@ -305,7 +456,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => void refresh()}
-                className="btn-secondary !py-1 !px-3 !text-xs shrink-0"
+                className="btn-secondary !py-1.5 !px-3 !text-xs shrink-0"
               >
                 {t(lang, "Retry", "পুনরায়")}
               </button>
@@ -330,7 +481,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DeveloperFooter />
       </div>
 
-      {/* Mobile Bottom Navigation (Strictly 6 Modules) */}
+      {/* Mobile Bottom Navigation (6 Modules with Safe-Area & Large Tap Targets) */}
       <nav
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#e3e6de] pb-safe no-print"
         aria-label="Mobile navigation"
@@ -343,14 +494,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={key}
                 href={href}
                 id={`mnav-${key}`}
-                className={`flex flex-col items-center justify-center rounded-xl py-1.5 px-0.5 min-h-[48px] transition-colors ${
+                className={`flex flex-col items-center justify-center rounded-xl py-1.5 px-0.5 min-h-[52px] transition-colors ${
                   active
-                    ? "text-[#0f6a4f] bg-[#e9f4ef]"
+                    ? "text-[var(--brand)] bg-[var(--brand-soft)]"
                     : "text-[#536058] hover:bg-[#eff1ec]"
                 }`}
               >
-                <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.4 : 1.9} />
-                <span className="text-[10px] font-semibold mt-0.5 leading-tight truncate max-w-full">
+                <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.4 : 1.9} />
+                <span className="text-[10.5px] font-semibold mt-0.5 leading-tight truncate max-w-full">
                   {lang === "bn" ? NAV_LABELS[key].shortBn : NAV_LABELS[key].en}
                 </span>
               </Link>
@@ -359,56 +510,124 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      {/* Invoice Header / Shop Info Modal */}
+      {/* Shop & Invoice Settings Modal */}
       <Modal
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
-        title={t(lang, "Business Invoice Header", "ব্যবসার ইনভয়েস তথ্য")}
+        title={t(lang, "Shop & Invoice Settings", "দোকান ও ইনভয়েস সেটিংস")}
         subtitle={t(
           lang,
-          "Shown on WhatsApp receipts and printable invoices.",
-          "হোয়াটসঅ্যাপ রসিদ ও প্রিন্ট ইনভয়েসে এটি দেখানো হবে।"
+          "Shown on printable invoices (A6, A4, 80mm) and WhatsApp receipts.",
+          "প্রিন্ট ইনভয়েস (A6, A4, 80mm) ও হোয়াটসঅ্যাপ রসিদে এটি দেখানো হবে।"
         )}
-        size="sm"
+        size="md"
       >
         <form onSubmit={handleSaveProfile} className="space-y-3.5">
-          <div>
-            <label className="field-label" htmlFor="prof-bname">
-              {t(lang, "Business / Shop Name", "দোকান বা ব্যবসার নাম")} *
-            </label>
-            <input
-              id="prof-bname"
-              className="field-input"
-              value={bName}
-              onChange={(e) => setBName(e.target.value)}
-              placeholder="e.g. GreenMart BD"
-              required
-            />
+          {/* Shop Logo Upload */}
+          <div className="flex items-center gap-3.5 rounded-xl border border-[#e3e6de] bg-[#f9faf8] p-3">
+            {bLogoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={bLogoUrl}
+                alt="Shop logo preview"
+                className="w-16 h-16 rounded-xl object-contain bg-white border border-[#e3e6de] shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-xl bg-white border border-dashed border-[#cdd3c7] flex items-center justify-center text-[#76827a] shrink-0">
+                <Building2 className="w-6 h-6" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="text-xs font-bold text-[#17201c]">
+                {t(lang, "Shop Logo", "দোকানের লোগো")}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="btn-secondary !min-h-[38px] !py-1.5 !px-3 !text-xs cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {uploadingLogo ? "..." : t(lang, "Upload Logo", "লোগো আপলোড")}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => void handleLogoUpload(e)}
+                    className="sr-only"
+                    disabled={uploadingLogo}
+                  />
+                </label>
+                {bLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setBLogoUrl("")}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#f5c2bd] bg-[#fdecea] px-2.5 min-h-[38px] text-xs font-semibold text-[#b42318] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t(lang, "Remove", "মুছুন")}</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[#76827a]">
+                {t(lang, "PNG, JPG or WebP (max 2MB)", "PNG, JPG অথবা WebP (সর্বোচ্চ ২MB)")}
+              </p>
+            </div>
           </div>
-          <div>
-            <label className="field-label" htmlFor="prof-owner">
-              {t(lang, "Owner Name", "মালিকের নাম")}
-            </label>
-            <input
-              id="prof-owner"
-              className="field-input"
-              value={ownerName}
-              onChange={(e) => setOwnerName(e.target.value)}
-              placeholder="e.g. Rahim Uddin"
-            />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="field-label" htmlFor="prof-bname">
+                {t(lang, "Business / Shop Name", "দোকান বা ব্যবসার নাম")} *
+              </label>
+              <input
+                id="prof-bname"
+                className="field-input"
+                value={bName}
+                onChange={(e) => setBName(e.target.value)}
+                placeholder="e.g. GreenMart BD"
+                required
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="prof-owner">
+                {t(lang, "Owner Name", "মালিকের নাম")}
+              </label>
+              <input
+                id="prof-owner"
+                className="field-input"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="e.g. Rahim Uddin"
+              />
+            </div>
           </div>
-          <div>
-            <label className="field-label" htmlFor="prof-phone">
-              {t(lang, "Phone / WhatsApp Number", "মোবাইল / হোয়াটসঅ্যাপ নম্বর")}
-            </label>
-            <input
-              id="prof-phone"
-              className="field-input"
-              value={bPhone}
-              onChange={(e) => setBPhone(e.target.value)}
-              placeholder="01711-000000"
-            />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="field-label" htmlFor="prof-phone">
+                {t(lang, "Phone / WhatsApp Number", "মোবাইল / হোয়াটসঅ্যাপ নম্বর")}
+              </label>
+              <input
+                id="prof-phone"
+                className="field-input"
+                value={bPhone}
+                onChange={(e) => setBPhone(e.target.value)}
+                placeholder="01711-000000"
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="prof-email">
+                {t(lang, "Shop Email (Invoice)", "দোকানের ইমেইল (ইনভয়েসে)")}
+              </label>
+              <input
+                id="prof-email"
+                type="email"
+                className="field-input"
+                value={bEmail}
+                onChange={(e) => setBEmail(e.target.value)}
+                placeholder="sales@yourshop.com"
+              />
+            </div>
           </div>
+
           <div>
             <label className="field-label" htmlFor="prof-addr">
               {t(lang, "Address", "ঠিকানা")}
@@ -421,6 +640,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               placeholder="Mirpur 10, Dhaka"
             />
           </div>
+
+          <div>
+            <label className="field-label" htmlFor="prof-paper">
+              {t(lang, "Default Invoice Print Size", "ডিফল্ট ইনভয়েস প্রিন্ট সাইজ")}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: "a6", label: "A6", sub: t(lang, "1/4 A4 (Default)", "১/৪ পেজ") },
+                  { id: "a4", label: "A4", sub: t(lang, "Full Page", "পূর্ণ পেজ") },
+                  { id: "80mm", label: "80mm", sub: t(lang, "Thermal Slip", "রসিদ স্লিপ") },
+                ] as const
+              ).map((sz) => (
+                <button
+                  key={sz.id}
+                  type="button"
+                  onClick={() => setBPaperSize(sz.id)}
+                  className={`rounded-xl border px-3 py-2 min-h-[48px] text-center transition-colors cursor-pointer ${
+                    bPaperSize === sz.id
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                      : "border-[#e3e6de] bg-white text-[#536058]"
+                  }`}
+                >
+                  <div className="text-sm font-bold leading-none">{sz.label}</div>
+                  <div className="text-[11px] mt-1 leading-none">{sz.sub}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="prof-footer">
+              {t(lang, "Invoice Footer Note", "ইনভয়েস ফুটার নোট")}
+            </label>
+            <textarea
+              id="prof-footer"
+              rows={2}
+              className="field-input"
+              value={bFooterNote}
+              onChange={(e) => setBFooterNote(e.target.value)}
+              placeholder={t(
+                lang,
+                "e.g. Thank you for shopping with us. Goods can be exchanged within 7 days.",
+                "যেমন: আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।"
+              )}
+            />
+          </div>
+
           <div className="pt-2 flex items-center justify-end gap-2">
             <button
               type="button"
@@ -429,8 +696,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               {t(lang, "Cancel", "বাতিল")}
             </button>
-            <button type="submit" disabled={savingProfile} className="btn-primary">
-              {savingProfile ? "..." : t(lang, "Save Details", "সেভ করুন")}
+            <button
+              type="submit"
+              disabled={savingProfile || uploadingLogo}
+              id="btn-save-shop-settings"
+              className="btn-primary"
+            >
+              {savingProfile ? "..." : t(lang, "Save Settings", "সেভ করুন")}
             </button>
           </div>
         </form>
@@ -451,7 +723,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs leading-relaxed">
               {t(
                 lang,
-                'Tap the Share icon at the bottom of Safari, then select "Add to Home Screen" → "Add".',
+                'Tap the Share icon at the bottom of Safari, then select "Add to Home Screen" -> "Add".',
                 'Safari-এর নিচের Share আইকনে ট্যাপ করুন, তারপর "Add to Home Screen" নির্বাচন করে "Add" চাপুন।'
               )}
             </p>
@@ -463,8 +735,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs leading-relaxed">
               {t(
                 lang,
-                'Tap the three-dot menu (⋮) in Chrome, then tap "Install app" or "Add to Home screen".',
-                'Chrome-এর তিন ডট (⋮) মেনুতে ট্যাপ করুন, তারপর "Install app" বা "Add to Home screen" চাপুন।'
+                'Tap the three-dot menu in Chrome, then tap "Install app" or "Add to Home screen".',
+                'Chrome-এর তিন ডট মেনুতে ট্যাপ করুন, তারপর "Install app" বা "Add to Home screen" চাপুন।'
               )}
             </p>
           </div>

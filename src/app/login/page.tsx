@@ -277,12 +277,19 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="text-center text-[11px] text-[#76827a]">
+        <p className="text-center text-xs text-[#536058]">
           {t(
             lang,
-            "Secured by Supabase Authentication & Row Level Security.",
-            "Supabase অথেনটিকেশন ও Row Level Security দ্বারা সুরক্ষিত।"
-          )}
+            "Your business data is safe and protected",
+            "আপনার ব্যবসার তথ্য নিরাপদে সুরক্ষিত"
+          )}{" "}
+          ·{" "}
+          <Link
+            href="/privacy"
+            className="font-semibold text-[var(--brand)] hover:underline"
+          >
+            {t(lang, "Privacy", "গোপনীয়তা নীতি")}
+          </Link>
         </p>
 
         <DeveloperFooter compact />
